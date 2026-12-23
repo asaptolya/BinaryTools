@@ -1,54 +1,99 @@
-# Binary Tools
+# Binary Tools 3.0
 
-A small Windows desktop utility that converts typed text to numeric UTF-8 bytes in any base from 2 to 36 and reads them from a user-selected screen region using local Windows OCR.
+![Binary Tools logo](icon-preview.png)
 
-![Binary Tools 2.4 widget interface](ui-preview.png)
+**Binary Tools** — небольшая локальная утилита для Windows, которая превращает обычный текст в числовой код и обратно. Это не только двоичный ввод: поддерживаются **63 системы счисления с основаниями от 2 до 64**, распознавание кода с экрана, автоматическое определение основания, кодирование выделенного текста и настраиваемый виджет.
 
-## Download and run
+![Основной интерфейс Binary Tools](ui-preview.png)
 
-Download [BinaryTools.exe](bin/BinaryTools.exe) and open it on Windows 10 or 11. No installation, administrator rights, internet connection or separate OCR download is required. Windows must have an OCR language pack installed.
+## Скачать и запустить
 
-- **Ctrl + Shift + F12** — toggle numeric typing in the selected base (off by default).
-- **Ctrl + Shift + F10** — encode selected text in an editable field using the selected input base (the clipboard is restored when possible).
-- **Ctrl + Shift + F11** — select a region of the screen and decode the numeric text.
-- **Esc** — cancel the selection.
-- Paste binary into the upper decoder field to decode manually.
+[**Скачать BinaryTools.exe**](bin/BinaryTools.exe)
 
-`A` → `01000001`  
-`А` → `11010000 10010000`
+Windows 10/11 (64-bit). Установка, интернет и права администратора не нужны. Для распознавания текста с экрана требуется встроенный языковой пакет Windows OCR. При запуске непрерывное кодирование выключено.
 
-The decoder accepts separated and concatenated bytes, including mixed whitespace, and tolerates common OCR misread characters. Irrecoverable portions are marked with U+FFFD (�) rather than discarding the rest of the message. Exact recovery cannot be guaranteed after a missing or extra bit.
+## Основные возможности
 
-## Number systems (v2.4)
+### 1. Кодирование текста
 
-Select binary (2), octal (8), decimal (10), hexadecimal (16), or any other base through 36 for live typing. The decoder has a separate AUTO mode (default) that tries possible bases and prioritizes plausible readable text. Explicit 0b, 0o, 0d and 0x prefixes take priority. Some strings are ambiguous: use the manual decoder dropdown to select another base; the status shows likely alternatives. AUTO is a heuristic, not a guarantee. Each UTF-8 byte is zero-padded to a fixed width appropriate for that base, e.g. A = 01000001 (binary), 101 (octal), 065 (decimal), 41 (hexadecimal). Spaced or joined fixed-width sequences are accepted. The text encoding selector controls decoding as UTF-8 or Windows-1251; typing uses UTF-8.
+Выбери систему ввода в верхнем списке. Включи режим, и вводимые с клавиатуры печатные символы преобразуются в числовые байты UTF-8 в активном текстовом поле. Русский и английский тексты поддерживаются. Можно также ввести обычный текст в быстрый ввод виджета и нажать **Enter**.
 
-Version 2.3 includes rounded dark controls, custom dropdown arrows and dark scrollbars.
+| Система | Пример для A |
+|---|---|
+| Двоичная (2) | `01000001` |
+| Восьмеричная (8) | `101` |
+| Десятичная (10) | `065` |
+| Шестнадцатеричная (16) | `41` |
+| Тридцатидвухричная (32) | `21` |
+| Шестьдесятчетырёхричная (64) | `11` |
 
-![Dark base selector](dropdown-preview.png)
+Каждый байт кодируется отдельно с фиксированной шириной. Для оснований выше 36 используются строчные буквы и дополнительные символы, алфавит: `0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/`. Это позиционные системы счисления, а не стандартные форматы Base32 или Base64.
 
-## Widget settings (v2.4)
+### 2. Кодирование выделенного текста
 
-A frameless draggable desktop widget with its own pixel-art icon, system tray, compact mode, opacity, always-on-top, UI scale, accent color and configurable Ctrl+Shift function-key shortcuts. Settings and position are stored locally. Windows autostart is optional and off by default; no administrator access is required. Close the application with the tray menu's Exit command when configured to hide on close.
+Выдели обычный текст в редактируемом поле другого приложения и нажми **Ctrl + Shift + F10**. Утилита заменит выделение числовым кодом выбранной системы ввода. При возможности исходный буфер обмена восстанавливается. Команда работает только по твоему нажатию и не копирует текст в фоне.
 
-![Compact mode](compact-preview.png)
+### 3. Обратный перевод с экрана
 
-![Widget settings](settings-preview.png)
+Нажми **Ctrl + Shift + F11** или «Выбрать область». Выдели мышью двоичный или другой числовой код. Встроенное Windows OCR распознает символы локально, после чего утилита восстановит обычный текст. Можно также вставить код вручную, исправить распознанные символы и скопировать результат.
 
-## Privacy and limitations
+По умолчанию работает **автоопределение системы**. Оно проверяет возможные основания и выбирает наиболее правдоподобный читаемый текст. Если строка неоднозначна, программа показывает варианты — выбери правильное основание вручную. Поддерживаются UTF-8/ASCII и Windows-1251. Неполные или ошибочные байты не должны уничтожать весь результат: повреждённые фрагменты отмечаются символом `�`. Точность восстановления зависит от исходного кода и качества OCR.
 
-Binary typing uses a local Windows input hook only during explicitly enabled conversion; no keystrokes are saved or transmitted. The selected-text hotkey explicitly copies, converts, and replaces the selected text in the active editable field. It does not run continuously and attempts to restore the previous clipboard when no other app has changed it. The selected screenshot is processed locally and the temporary image is removed after OCR. Disable binary typing before typing passwords. Some elevated applications, games and complex input methods may not accept injected Unicode text. OCR accuracy depends on font size and image quality.
+### 4. Радиальное меню
 
-## Build from source
+Зажми **Ctrl + Shift + правую кнопку мыши**, наведи курсор на нужный сектор и отпусти ПКМ. Пять быстрых вариантов:
 
-From PowerShell:
+- BIN — основание 2
+- OCT — основание 8
+- DEC — основание 10
+- HEX — основание 16
+- BASE 32 — основание 32
+
+Сектор плавно увеличивается и меняет цвет. Отпускание в центре отменяет выбор. Выбранная система ввода меняется сразу, даже если виджет свёрнут в трей. Колесо можно отключить в настройках.
+
+![Радиальное меню](radial-preview.png)
+
+## Горячие клавиши
+
+| По умолчанию | Действие |
+|---|---|
+| Ctrl + Shift + F12 | Включить/выключить непрерывное кодирование |
+| Ctrl + Shift + F11 | Захватить область экрана и перевести код |
+| Ctrl + Shift + F10 | Закодировать выделенный обычный текст |
+| Ctrl + Shift + ПКМ | Радиальное меню выбора системы ввода |
+| Enter | Закодировать текст в быстром поле виджета |
+| Esc | Отменить выделение области экрана |
+
+Клавиатурные сочетания можно перенастроить: нажми на поле нужного действия в настройках и введи желаемый бинд. Windows может резервировать отдельные клавиши или сочетания; приложение предупреждает о конфликте.
+
+## Виджет и настройки
+
+- Окно без стандартной рамки Windows, пиксельное оформление и оригинальный значок.
+- Компактный режим и обычный режим с обратным переводом.
+- Ползунки прозрачности (30–100%) и масштаба (80–120%) с немедленным применением.
+- Пять акцентных цветов, собственные тёмные списки и полосы прокрутки.
+- Закрепление поверх окон, запоминание положения и параметров.
+- Левый клик по значку в системном трее открывает виджет, правый — меню действий.
+- Опциональные сворачивание/закрытие в трей и автозапуск вместе с Windows. Автозапуск выключен по умолчанию.
+
+![Компактный режим](compact-preview.png)
+
+![Настройки интерфейса и управления](settings-preview.png)
+
+## Приватность и ограничения
+
+Обработка происходит на твоём компьютере. Непрерывное кодирование перехватывает печатный ввод только после включения режима; нажатия не сохраняются и не отправляются. Снимок делается только после явного выбора области и удаляется после OCR. Не используй режим непрерывного преобразования или быструю замену выделения для паролей. Некоторые приложения, запущенные с повышенными правами или использующие особый ввод, могут не принимать программную вставку. Автоопределение — эвристика, а не математическая гарантия.
+
+## Сборка из исходников
+
+В PowerShell, в папке репозитория:
 
 ```powershell
 .\build.ps1
 ```
 
-The script uses Windows' built-in .NET Framework C# compiler and runs the self-test with generated light and dark test images. Tests include UTF-8 Cyrillic, joined bytes, split groups, unknown characters, incomplete bits and invalid UTF-8.
+Скрипт использует компилятор C# из Windows .NET Framework, встраивает иконку и выполняет тесты кодирования, OCR и интерфейса. Дополнительные интерактивные тесты: `--selection-smoke` и `--radial-smoke` — временно открывают собственное тестовое окно и используют ввод; запускай их только когда готов не трогать клавиатуру или мышь.
 
-## Русский
+## English summary
 
-Одна программа для двоичного ввода и обратного преобразования изображения с экрана. Включи нужную функцию горячей клавишей либо кнопкой. Если код повреждён, приложение покажет исправную часть текста и отметит неопределённые символы.
+Binary Tools is a local Windows widget for text-to-numeric-byte encoding in bases 2–64, OCR decoding, automatic radix detection, selected-text replacement, a five-segment radial selector, customizable shortcuts, live opacity and scaling, and system tray controls. It never requires an online service.
