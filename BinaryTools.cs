@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
 
-[assembly:System.Reflection.AssemblyVersion("2.1.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("2.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.3.0.0")]
 static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -38,6 +38,13 @@ static class Program {
                 }
                 {string w;if(NumericCodec.Decode("41 D0 90",16,true,out w)!="AА"||NumericCodec.Decode("065 208 144",10,true,out w)!="AА"||NumericCodec.Decode("101 320 220",8,true,out w)!="AА")return 110;}
 
+                foreach(int standard in new int[]{2,8,10,16}){
+                    string phrase="Hello Привет!"; string w;
+                    string auto=AutoRadix.Decode(NumericCodec.Encode(phrase,standard),2,true,out w);
+                    if(auto!=phrase)return 140+standard;
+                }
+                {string w;if(AutoRadix.Decode("0x41 D0 90",2,true,out w)!="AА")return 160;
+                if(AutoRadix.Decode("41",2,true,out w).Length==0||!w.Contains("возможны"))return 161;}
                 string sample="01001000 01101001 00100000 11010000 10010000";
                 using (var image=new Bitmap(1400,120)) using(var g=Graphics.FromImage(image)) using(var font=new Font("Consolas",32,FontStyle.Bold)) {
                     g.Clear(Color.White);
@@ -90,11 +97,11 @@ sealed class Reader : Form {
     const int WM_HOTKEY=0x312;
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
-    readonly TextBox raw, result;
+    readonly DarkTextBox raw, result;
     readonly BinaryInputPanel inputPanel;
     readonly Label status;
     readonly Button capture, decode, copy;
-    readonly ComboBox encoding;
+    readonly DarkCombo encoding;
     bool busy, registered, typingRegistered;
     static readonly string OcrScript = @"param()
 $ErrorActionPreference='Stop'
@@ -126,46 +133,50 @@ try {
     } finally { if ($null -ne $bitmap) { $bitmap.Dispose() } }
 } finally { if ($null -ne $stream) { $stream.Dispose() } }
 ";
-    readonly ComboBox radix;
+    readonly DarkCombo radix, decodeRadix;
     int CurrentRadix { get { return ((RadixChoice)radix.SelectedItem).Value; } }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int one=1;DwmSetWindowAttribute(Handle,20,ref one,4);}catch{}}
     public Reader() {
-        Text="Binary Tools 2.1";
+        Text="Binary Tools 2.3";
         ClientSize=new Size(754,688); MinimumSize=new Size(770,727);
         StartPosition=FormStartPosition.CenterScreen; BackColor=Theme.Background; ForeColor=Theme.Text; Font=Theme.Font(10);
         var title=Theme.Label("Binary Tools",24,13,300,42,24,true);
         var sub=Theme.Label("Ввод и обратный перевод  /  локально",26,53,380,25,10,false,true);
-        var baseLabel=Theme.Label("СИСТЕМА СЧИСЛЕНИЯ",492,13,240,20,9,true,true);
-        radix=Theme.Combo(492,34,238);
+        var baseLabel=Theme.Label("СИСТЕМА ВВОДА",430,13,300,20,9,true,true);
+        radix=Theme.Combo(430,34,300);
         foreach(int b in new int[]{2,8,10,16})radix.Items.Add(new RadixChoice(b,b==2?"BIN  ·  2 — Двоичная":b==8?"OCT  ·  8 — Восьмеричная":b==10?"DEC  ·  10 — Десятичная":"HEX  ·  16 — Шестнадцатеричная"));
         for(int b=3;b<=36;b++)if(b!=8&&b!=10&&b!=16)radix.Items.Add(new RadixChoice(b,"BASE "+b+"  ·  Основание "+b));
         radix.SelectedIndex=0;radix.Anchor=AnchorStyles.Top|AnchorStyles.Right;baseLabel.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         inputPanel=new BinaryInputPanel {Location=new Point(22,88),Size=new Size(710,168),Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
-        var card=new Panel{Location=new Point(22,270),Size=new Size(710,396),BackColor=Theme.Card,Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right};
+        var card=new RoundedPanel{Location=new Point(22,270),Size=new Size(710,396),BackColor=Theme.Card,Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right};
         var heading=Theme.Label("02  /  Обратный перевод",16,13,465,32,17,true);
         var tip=Theme.Label("Выдели код на экране или вставь его вручную.",18,47,650,25,10,false,true);
-        capture=Button("Выбрать область  ·  F11",16,77,270,true);capture.Click+=async(s,e)=>await CaptureArea();
-        decode=Button("Перевести",296,77,136,false);decode.Click+=(s,e)=>ShowDecoded();
-        encoding=Theme.Combo(448,81,245);encoding.Items.AddRange(new object[]{"UTF-8 / ASCII","Windows-1251"});encoding.SelectedIndex=0;
+        capture=Button("Выбрать область · F11",16,77,218,true);capture.Click+=async(s,e)=>await CaptureArea();
+        decode=Button("Перевести",243,77,112,false);decode.Click+=(s,e)=>ShowDecoded();
+        encoding=Theme.Combo(365,81,148);encoding.Items.AddRange(new object[]{"UTF-8 / ASCII","Windows-1251"});encoding.SelectedIndex=0;
+        decodeRadix=Theme.Combo(523,81,170);
+        decodeRadix.Items.Add(new RadixChoice(0,"AUTO · определение"));
+        foreach(object option in radix.Items){var choice=(RadixChoice)option;decodeRadix.Items.Add(new RadixChoice(choice.Value,AutoRadix.Name(choice.Value)));}
+        decodeRadix.SelectedIndex=0;
         var lbl1=Theme.Label("ВХОДНОЙ КОД",17,126,650,22,9,true,true);
         raw=TextField(16,150,677,77,false);
         var lbl2=Theme.Label("РАСШИФРОВАННЫЙ ТЕКСТ",17,239,650,22,9,true,true);
         result=TextField(16,263,677,68,true);
         copy=Button("Копировать результат",16,344,201,false);copy.Click+=(s,e)=>{if(result.Text.Length>0)try{Clipboard.SetText(result.Text);status.Text="Скопировано.";}catch{status.Text="Буфер обмена занят."; }};
         status=Theme.Label("Ctrl+Shift+F11  •  Esc — отмена",230,344,461,46,9,false,true);
-        card.Controls.AddRange(new Control[]{heading,tip,capture,decode,encoding,lbl1,raw,lbl2,result,copy,status});
+        card.Controls.AddRange(new Control[]{heading,tip,capture,decode,encoding,decodeRadix,lbl1,raw,lbl2,result,copy,status});
         Controls.AddRange(new Control[]{title,sub,baseLabel,radix,inputPanel,card});
         raw.Enter+=(s,e)=>inputPanel.SetEnabled(false);
         raw.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;result.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
         copy.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;status.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
         encoding.SelectedIndexChanged+=(s,e)=>{if(raw.Text.Length>0&&!busy)ShowDecoded();};
-        radix.SelectedIndexChanged+=(s,e)=>{inputPanel.SetRadix(CurrentRadix);if(raw.Text.Length>0&&!busy)ShowDecoded();};
+        radix.SelectedIndexChanged+=(s,e)=>{inputPanel.SetRadix(CurrentRadix);};
+        decodeRadix.SelectedIndexChanged+=(s,e)=>{if(raw.Text.Length>0&&!busy)ShowDecoded();};
         inputPanel.SetRadix(CurrentRadix);
     }
-    Button Button(string caption,int x,int y,int width,bool primary){var b=new Button{Text=caption,Location=new Point(x,y),Size=new Size(width,38)};Theme.StyleButton(b,primary);return b;}
-    TextBox TextField(int x,int y,int w,int h,bool readOnly){return new TextBox{Multiline=true,ScrollBars=ScrollBars.Vertical,ReadOnly=readOnly,Location=new Point(x,y),Size=new Size(w,h),Font=new Font("Consolas",12),BackColor=Theme.Field,ForeColor=Theme.Text,BorderStyle=BorderStyle.FixedSingle};}
-
+    Button Button(string caption,int x,int y,int width,bool primary){var b=new RoundedButton{Text=caption,Location=new Point(x,y),Size=new Size(width,38)};Theme.StyleButton(b,primary);return b;}
+    DarkTextBox TextField(int x,int y,int w,int h,bool readOnly){return new DarkTextBox(true,readOnly){Location=new Point(x,y),Size=new Size(w,h)};}
     protected override void OnShown(EventArgs e) {base.OnShown(e);registered=RegisterHotKey(Handle,1,2|4|0x4000,0x7A); typingRegistered=RegisterHotKey(Handle,2,2|4|0x4000,0x7B); if(!typingRegistered)Text+=" (F12 занята)";if(!registered)status.Text="Горячая клавиша занята. Используй кнопку.";}
     protected override void OnFormClosed(FormClosedEventArgs e){inputPanel.SetEnabled(false);if(registered)UnregisterHotKey(Handle,1);if(typingRegistered)UnregisterHotKey(Handle,2);base.OnFormClosed(e);}
     protected override void WndProc(ref Message m) { if(m.Msg==WM_HOTKEY && m.WParam.ToInt32()==1) { BeginInvoke(new Action(async()=>await CaptureArea())); } else if(m.Msg==WM_HOTKEY && m.WParam.ToInt32()==2 && !busy) inputPanel.Toggle(); base.WndProc(ref m); }
@@ -225,7 +236,7 @@ try {
     }
     void ShowDecoded() {
         try{
-            string warning;result.Text=NumericCodec.Decode(raw.Text,CurrentRadix,encoding.SelectedIndex==0,out warning);
+            string warning;int chosen=((RadixChoice)decodeRadix.SelectedItem).Value;result.Text=chosen==0?AutoRadix.Decode(raw.Text,CurrentRadix,encoding.SelectedIndex==0,out warning):NumericCodec.Decode(raw.Text,chosen,encoding.SelectedIndex==0,out warning);
             status.Text=warning.Length==0 ? "Готово. Код распознан; при необходимости поправь цифры." : warning;
         }
         catch(FormatException e){result.Clear();status.Text=e.Message;}
@@ -285,12 +296,187 @@ static class Theme {
         b.Font=Font(10,true);b.Cursor=Cursors.Hand;b.FlatAppearance.MouseOverBackColor=primary?Color.FromArgb(112,235,181):Color.FromArgb(41,51,62);
         b.FlatAppearance.MouseDownBackColor=primary?Color.FromArgb(49,180,122):Color.FromArgb(52,64,77);
     }
-    public static ComboBox Combo(int x,int y,int w){
-        var c=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(x,y),Size=new Size(w,29),BackColor=Field,ForeColor=Text,Font=Font(10),FlatStyle=FlatStyle.Flat,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=26,IntegralHeight=false,DropDownHeight=280};
-        c.DrawItem+=(s,e)=>{if(e.Index<0)return;bool sel=(e.State&DrawItemState.Selected)!=0;using(var bg=new SolidBrush(sel?Color.FromArgb(34,59,51):Field))e.Graphics.FillRectangle(bg,e.Bounds);TextRenderer.DrawText(e.Graphics,c.Items[e.Index].ToString(),c.Font,new Rectangle(e.Bounds.X+8,e.Bounds.Y,e.Bounds.Width-9,e.Bounds.Height),sel?Accent:Text,TextFormatFlags.VerticalCenter|TextFormatFlags.Left);};
-        return c;
+    public static DarkCombo Combo(int x,int y,int w){return new DarkCombo{Location=new Point(x,y),Size=new Size(w,31)};}
+}
+static class AutoRadix {
+    sealed class Candidate {public int Base;public string Text;public double Score;}
+    const string Digits="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    public static string Name(int radix){return radix==2?"BIN (2)":radix==8?"OCT (8)":radix==10?"DEC (10)":radix==16?"HEX (16)":"BASE "+radix;}
+    static int Parse(string s,int radix){int v=0;foreach(char c in s){int d=Digits.IndexOf(Char.ToUpperInvariant(c));if(d<0||d>=radix)return -1;v=v*radix+d;if(v>255)return -1;}return v;}
+    static bool TryDecode(string[] tokens,int radix,bool utf8,out string decoded,out double grouping) {
+        decoded=null;grouping=0;if(tokens.Length==0)return false;
+        int width=NumericCodec.Width(radix);string flat=String.Concat(tokens);
+        var bytes=new System.Collections.Generic.List<byte>();bool fixedGroups=flat.Length%width==0;
+        if(fixedGroups)for(int i=0;i<flat.Length;i+=width){int v=Parse(flat.Substring(i,width),radix);if(v<0){fixedGroups=false;break;}bytes.Add((byte)v);}
+        if(fixedGroups){grouping=tokens.Length>1?(tokens.All(t=>t.Length%width==0)?2.5:1.1):1.0;}
+        else{
+            bytes.Clear();foreach(string token in tokens){
+                if(token.Length<=width){int v=Parse(token,radix);if(v<0)return false;bytes.Add((byte)v);}
+                else if(token.Length%width==0){for(int i=0;i<token.Length;i+=width){int v=Parse(token.Substring(i,width),radix);if(v<0)return false;bytes.Add((byte)v);}}
+                else return false;
+            }grouping=tokens.Length>1?0.3:-0.7;
+        }
+        try{decoded=(utf8?(Encoding)new UTF8Encoding(false,true):Encoding.GetEncoding(1251)).GetString(bytes.ToArray());return decoded.Length>0;}
+        catch(DecoderFallbackException){return false;}
+    }
+    static double TextScore(string s){
+        double score=0;int letters=0,space=0,words=0,regular=0,vowels=0;
+        foreach(char c in s){
+            if(Char.IsControl(c)&&c!='\n'&&c!='\r'&&c!='\t'){score-=10;continue;}
+            if(c=='\uFFFD'){score-=10;continue;}
+            if(Char.IsLetter(c)){letters++;bool common=c>='A'&&c<='Z'||c>='a'&&c<='z'||c>='А'&&c<='я'||c=='ё'||c=='Ё';score+=common?3:1;if(common)regular++;if("AEIOUYaeiouyАЕЁИОУЫЭЮЯаеёиоуыэюя".IndexOf(c)>=0)vowels++;}
+            else if(Char.IsWhiteSpace(c)){score+=2;space++;}
+            else if(Char.IsDigit(c))score+=1.3;
+            else if(".,!?-—:;()[]'\"/@&_+".IndexOf(c)>=0)score+=0.7;
+            else score-=1.2;
+        }
+        foreach(string w in System.Text.RegularExpressions.Regex.Split(s,@"\s+"))if(w.Length>=2&&w.Any(Char.IsLetter))words++;
+        double value=score/Math.Max(1,s.Length);
+        if(letters>=4&&regular>0){double ratio=vowels/(double)regular;if(ratio>=0.18&&ratio<=0.80)value+=0.5;else value-=0.5;}
+        if(words>=2&&space>0)value+=0.45;
+        if(s.Length>=3&&letters/(double)s.Length>.65)value+=0.4;
+        return value;
+    }
+    public static string Decode(string code,int preferred,bool utf8,out string warning){
+        var trimmed=code.Trim();if(trimmed.Length==0)throw new FormatException("Введите код.");
+        int forced=0;
+        string[] prefixes={"0b","0o","0d","0x"};int[] bases={2,8,10,16};
+        for(int i=0;i<prefixes.Length;i++)if(trimmed.StartsWith(prefixes[i],StringComparison.OrdinalIgnoreCase)){
+            forced=bases[i];trimmed=System.Text.RegularExpressions.Regex.Replace(trimmed,@"(?i)(?<![0-9A-Z])"+prefixes[i],"");break;
+        }
+        if(forced>0){string w;string txt=NumericCodec.Decode(trimmed,forced,utf8,out w);warning="Префикс: "+Name(forced)+(w.Length>0?". "+w:"");return txt;}
+        var tokens=System.Text.RegularExpressions.Regex.Matches(trimmed,@"[0-9A-Za-z]+").Cast<System.Text.RegularExpressions.Match>().Select(m=>m.Value).ToArray();
+        var candidates=new System.Collections.Generic.List<Candidate>();string flat=String.Concat(tokens);
+        bool binary=flat.Length>=8&&flat.All(c=>c=='0'||c=='1');
+        for(int b=2;b<=36;b++){
+            string text;double g;if(!TryDecode(tokens,b,utf8,out text,out g))continue;
+            double score=TextScore(text)+g+(b==preferred?0.2:0)+(b==2||b==8||b==10||b==16?0.75:0);
+            if(binary&&b==2)score+=4.5; if(b==16&&tokens.Length>1&&tokens.All(t=>t.Length==2))score+=0.65;
+            candidates.Add(new Candidate{Base=b,Text=text,Score=score});
+        }
+        if(candidates.Count==0){
+            string w;string text=NumericCodec.Decode(code,preferred,utf8,out w);warning="Не определено. Попытка "+Name(preferred)+". "+w;return text;
+        }
+        var ranked=candidates.OrderByDescending(c=>c.Score).ThenBy(c=>c.Base).ToList();var best=ranked[0];
+        var close=ranked.Where(c=>c.Base!=best.Base&&c.Score>=best.Score-1.0).OrderByDescending(c=>c.Base==2||c.Base==8||c.Base==10||c.Base==16).ThenByDescending(c=>c.Score).Take(4).Select(c=>Name(c.Base)).ToArray();
+        warning="Авто: "+Name(best.Base);
+        if(close.Length>0||best.Text.Length<=2&&ranked.Count>1)warning+=" · возможны "+String.Join(", ",close.Length>0?close:ranked.Skip(1).Take(3).Select(c=>Name(c.Base)).ToArray())+". Можно выбрать вручную.";
+        else warning+=" · наиболее вероятный вариант.";
+        return best.Text;
     }
 }
+
+static class Shape {
+    public static GraphicsPath Rounded(Rectangle r,int radius) {
+        var p=new GraphicsPath();int d=Math.Max(2,Math.Min(radius*2,Math.Min(r.Width,r.Height)));
+        p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;
+    }
+    public static void Paint(Graphics g,Rectangle r,Color fill,Color outline,int radius=6) {
+        if(r.Width<2||r.Height<2)return;g.SmoothingMode=SmoothingMode.AntiAlias;
+        using(var path=Rounded(r,radius))using(var b=new SolidBrush(fill))using(var p=new Pen(outline)){g.FillPath(b,path);g.DrawPath(p,path);}
+    }
+    public static void RoundControl(Control c,int radius=7) {
+        if(c.Width<2||c.Height<2)return;using(var p=Rounded(new Rectangle(0,0,c.Width,c.Height),radius)){var old=c.Region;c.Region=new Region(p);if(old!=null)old.Dispose();}
+    }
+}
+sealed class RoundedPanel:Panel {
+    public RoundedPanel(){DoubleBuffered=true;Resize+=(s,e)=>Shape.RoundControl(this,8);}
+}
+sealed class RoundedButton:Button {
+    bool hover,pressed;
+    public RoundedButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);Resize+=(s,e)=>Shape.RoundControl(this,6);}
+    protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
+    protected override void OnMouseLeave(EventArgs e){hover=false;pressed=false;Invalidate();base.OnMouseLeave(e);}
+    protected override void OnMouseDown(MouseEventArgs e){pressed=true;Invalidate();base.OnMouseDown(e);}
+    protected override void OnMouseUp(MouseEventArgs e){pressed=false;Invalidate();base.OnMouseUp(e);}
+    protected override void OnPaint(PaintEventArgs e){
+        e.Graphics.Clear(Parent==null?Theme.Card:Parent.BackColor);
+        Color fill=!Enabled?Theme.Border:pressed?FlatAppearance.MouseDownBackColor:hover?FlatAppearance.MouseOverBackColor:BackColor;
+        Shape.Paint(e.Graphics,new Rectangle(0,0,Width-1,Height-1),fill,Focused?Theme.Accent:FlatAppearance.BorderSize>0?Theme.Border:fill,6);
+        TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Enabled?ForeColor:Theme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+    }
+}
+sealed class DarkScroll:Control {
+    int value,maximum,page=1,grab;bool dragging;public event EventHandler ValueChanged;
+    public DarkScroll(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);BackColor=Theme.Field;Cursor=Cursors.Hand;TabStop=false;}
+    public int Value{get{return value;}}
+    public void UpdateRange(int current,int max,int visible){maximum=Math.Max(0,max);page=Math.Max(1,visible);value=Math.Max(0,Math.Min(maximum,current));Invalidate();}
+    Rectangle Thumb(){int h=Math.Max(16,(int)((Height-4)*(double)page/(page+maximum)));h=Math.Min(Height-4,h);int travel=Math.Max(0,Height-4-h);return new Rectangle(2,2+(maximum==0?0:(int)(travel*(double)value/maximum)),Math.Max(2,Width-4),Math.Max(2,h));}
+    protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(BackColor);if(Height>5&&maximum>0)Shape.Paint(e.Graphics,new Rectangle(2,2,Math.Max(2,Width-4),Math.Max(2,Height-4)),Color.FromArgb(23,29,37),Color.FromArgb(23,29,37),4);if(maximum>0){var t=Thumb();Shape.Paint(e.Graphics,t,dragging?Theme.Accent:Color.FromArgb(76,91,105),dragging?Theme.Accent:Color.FromArgb(76,91,105),4);}}
+    void Change(int v){int next=Math.Max(0,Math.Min(maximum,v));if(next==value)return;value=next;Invalidate();if(ValueChanged!=null)ValueChanged(this,EventArgs.Empty);}
+    protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button!=MouseButtons.Left||maximum==0)return;var t=Thumb();if(t.Contains(e.Location)){dragging=true;grab=e.Y-t.Y;Capture=true;Invalidate();}else Change(value+(e.Y<t.Y?-page:page));}
+    protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(!dragging)return;var t=Thumb();int travel=Math.Max(1,Height-4-t.Height);Change((int)Math.Round((e.Y-2-grab)*maximum/(double)travel));}
+    protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;Invalidate();}
+    protected override void OnMouseWheel(MouseEventArgs e){Change(value-(e.Delta/120)*3);base.OnMouseWheel(e);}
+}
+sealed class DarkList:Control {
+    readonly System.Collections.Generic.List<object> items;readonly DarkScroll scroll;readonly Action<int> select;readonly Action close;int top,hover=-1,selected;
+    const int Row=30;
+    public DarkList(System.Collections.Generic.List<object> values,int current,int width,Action<int> selectItem,Action closeList){
+        items=values;selected=Math.Max(0,current);select=selectItem;close=closeList;
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);TabStop=true;BackColor=Theme.Field;Font=Theme.Font(10);
+        Size=new Size(width,Math.Min(9,items.Count)*Row+8);scroll=new DarkScroll{Location=new Point(Width-14,4),Size=new Size(12,Height-8),Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Right};
+        scroll.ValueChanged+=(s,e)=>{top=scroll.Value;Invalidate();};Controls.Add(scroll);
+        top=Math.Max(0,Math.Min(selected,Math.Max(0,items.Count-VisibleRows)));RefreshScroll();
+    }
+    int VisibleRows{get{return Math.Max(1,(Height-8)/Row);}}
+    void RefreshScroll(){scroll.UpdateRange(top,Math.Max(0,items.Count-VisibleRows),VisibleRows);}
+    void MoveSelection(int i){selected=Math.Max(0,Math.Min(items.Count-1,i));if(selected<top)top=selected;if(selected>=top+VisibleRows)top=selected-VisibleRows+1;RefreshScroll();Invalidate();}
+    protected override void OnPaint(PaintEventArgs e){
+        e.Graphics.Clear(Theme.Field);Shape.Paint(e.Graphics,new Rectangle(0,0,Width-1,Height-1),Theme.Field,Theme.Border,6);
+        for(int i=0;i<VisibleRows&&i+top<items.Count;i++){int id=i+top;var r=new Rectangle(5,4+i*Row,Width-23,Row-2);
+            if(id==selected||id==hover)Shape.Paint(e.Graphics,r,id==selected?Color.FromArgb(29,57,48):Color.FromArgb(26,34,43),id==selected?Color.FromArgb(29,57,48):Color.FromArgb(26,34,43),4);
+            TextRenderer.DrawText(e.Graphics,items[id].ToString(),Font,new Rectangle(r.X+8,r.Y,r.Width-10,r.Height),id==selected?Theme.Accent:Theme.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis);}
+    }
+    protected override void OnMouseMove(MouseEventArgs e){hover=e.X<Width-15&&e.Y>=4?top+(e.Y-4)/Row:-1;Invalidate();base.OnMouseMove(e);}
+    protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();base.OnMouseLeave(e);}
+    protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);int i=top+(e.Y-4)/Row;if(e.Button==MouseButtons.Left&&e.X<Width-15&&e.Y>=4&&i>=0&&i<items.Count)select(i);}
+    protected override void OnMouseWheel(MouseEventArgs e){top=Math.Max(0,Math.Min(Math.Max(0,items.Count-VisibleRows),top-(e.Delta/120)*3));RefreshScroll();Invalidate();base.OnMouseWheel(e);}
+    protected override bool IsInputKey(Keys k){return k==Keys.Up||k==Keys.Down||k==Keys.PageUp||k==Keys.PageDown||k==Keys.Enter||k==Keys.Escape||base.IsInputKey(k);}
+    protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Up)MoveSelection(selected-1);else if(e.KeyCode==Keys.Down)MoveSelection(selected+1);else if(e.KeyCode==Keys.PageUp)MoveSelection(selected-VisibleRows);else if(e.KeyCode==Keys.PageDown)MoveSelection(selected+VisibleRows);else if(e.KeyCode==Keys.Enter)select(selected);else if(e.KeyCode==Keys.Escape)close();else{base.OnKeyDown(e);return;}e.Handled=true;e.SuppressKeyPress=true;}
+}
+sealed class DarkCombo:Control {
+    public readonly System.Collections.Generic.List<object> Items=new System.Collections.Generic.List<object>();int selected=-1;bool hover;ToolStripDropDown popup;public event EventHandler SelectedIndexChanged;
+    public DarkCombo(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);BackColor=Theme.Field;ForeColor=Theme.Text;Font=Theme.Font(10);TabStop=true;Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.ComboBox;}
+    public int SelectedIndex{get{return selected;}set{if(value< -1||value>=Items.Count||selected==value)return;selected=value;Invalidate();if(SelectedIndexChanged!=null)SelectedIndexChanged(this,EventArgs.Empty);}}
+    public object SelectedItem{get{return selected>=0&&selected<Items.Count?Items[selected]:null;}}
+    protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Card:Parent.BackColor);Shape.Paint(e.Graphics,new Rectangle(0,0,Width-1,Height-1),hover?Color.FromArgb(19,25,33):Theme.Field,Focused?Theme.Accent:Theme.Border,6);TextRenderer.DrawText(e.Graphics,SelectedItem==null?"":SelectedItem.ToString(),Font,new Rectangle(12,0,Width-39,Height),Theme.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var p=new Pen(Theme.Muted,1.6f)){int x=Width-17,y=Height/2;e.Graphics.DrawLines(p,new Point[]{new Point(x-4,y-2),new Point(x,y+2),new Point(x+4,y-2)});}}
+    protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+    protected override void OnGotFocus(EventArgs e){Invalidate();base.OnGotFocus(e);}protected override void OnLostFocus(EventArgs e){Invalidate();base.OnLostFocus(e);}
+    protected override void OnClick(EventArgs e){base.OnClick(e);Focus();Open();}
+    protected override bool IsInputKey(Keys key){return key==Keys.Up||key==Keys.Down||key==Keys.Enter||key==Keys.Space||base.IsInputKey(key);}
+    protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Down&&selected+1<Items.Count)SelectedIndex=selected+1;else if(e.KeyCode==Keys.Up&&selected>0)SelectedIndex=selected-1;else if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space)Open();else{base.OnKeyDown(e);return;}e.Handled=true;e.SuppressKeyPress=true;}
+    void Open(){if(Items.Count==0)return;if(popup!=null){popup.Close();return;}var menu=new ToolStripDropDown{AutoSize=false,Padding=new Padding(0),Margin=new Padding(0),BackColor=Theme.Field,DropShadowEnabled=true};popup=menu;
+        var list=new DarkList(Items,selected,Width,i=>{SelectedIndex=i;menu.Close();Focus();},()=>{menu.Close();Focus();});
+        var host=new ToolStripControlHost(list){AutoSize=false,Size=list.Size,Margin=new Padding(0),Padding=new Padding(0)};menu.Items.Add(host);menu.Size=list.Size;menu.Closed+=(s,e)=>{popup=null;menu.Dispose();Invalidate();};
+        menu.Show(this,new Point(0,Height+3));list.Focus();Invalidate();
+    }
+    protected override void Dispose(bool disposing){if(disposing&&popup!=null){popup.Close();popup=null;}base.Dispose(disposing);}
+}
+sealed class InnerEdit:TextBox {
+    public Action<int> ScrollWheel; protected override void WndProc(ref Message m){if(m.Msg==0x20A&&ScrollWheel!=null){ScrollWheel(unchecked((short)(m.WParam.ToInt64()>>16)));return;}base.WndProc(ref m);}
+}
+sealed class DarkTextBox:UserControl {
+    readonly InnerEdit edit;readonly DarkScroll scroll;readonly bool multiline;bool updating;
+    [DllImport("user32.dll",CharSet=CharSet.Auto)]static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr w,IntPtr l);
+    public DarkTextBox(bool multiline,bool readOnly){
+        this.multiline=multiline;SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);BackColor=Theme.Field;ForeColor=Theme.Text;TabStop=false;
+        edit=new InnerEdit{Multiline=multiline,ReadOnly=readOnly,ScrollBars=ScrollBars.None,BorderStyle=BorderStyle.None,BackColor=Theme.Field,ForeColor=Theme.Text,Font=new Font("Consolas",12),WordWrap=true};
+        scroll=new DarkScroll{Visible=multiline,BackColor=Theme.Field};Controls.Add(edit);Controls.Add(scroll);
+        edit.TextChanged+=(s,e)=>{OnTextChanged(e);UpdateScroll();};edit.KeyUp+=(s,e)=>UpdateScroll();edit.MouseUp+=(s,e)=>UpdateScroll();edit.GotFocus+=(s,e)=>Invalidate();edit.LostFocus+=(s,e)=>Invalidate();
+        edit.ScrollWheel=delta=>{ScrollTo(FirstLine()-(delta/120)*3);};scroll.ValueChanged+=(s,e)=>ScrollTo(scroll.Value);
+        Resize+=(s,e)=>{LayoutParts();UpdateScroll();};LayoutParts();
+    }
+    void LayoutParts(){if(edit==null)return;edit.Location=new Point(9,multiline?8:Math.Max(4,(Height-edit.Font.Height)/2));edit.Size=new Size(Math.Max(16,Width-(multiline?28:18)),Math.Max(16,multiline?Height-16:edit.Font.Height+2));scroll.Location=new Point(Math.Max(0,Width-15),6);scroll.Size=new Size(12,Math.Max(4,Height-12));}
+    int FirstLine(){return edit.IsHandleCreated?(int)SendMessage(edit.Handle,0xCE,IntPtr.Zero,IntPtr.Zero):0;}
+    void ScrollTo(int line){if(!edit.IsHandleCreated||updating||!multiline)return;int count=(int)SendMessage(edit.Handle,0xBA,IntPtr.Zero,IntPtr.Zero);int page=Math.Max(1,edit.ClientSize.Height/edit.Font.Height);int desired=Math.Max(0,Math.Min(Math.Max(0,count-page),line));int delta=desired-FirstLine();SendMessage(edit.Handle,0xB6,IntPtr.Zero,new IntPtr(delta));UpdateScroll();}
+    void UpdateScroll(){if(!multiline||!edit.IsHandleCreated)return;updating=true;int count=(int)SendMessage(edit.Handle,0xBA,IntPtr.Zero,IntPtr.Zero);int page=Math.Max(1,edit.ClientSize.Height/edit.Font.Height);scroll.UpdateRange(FirstLine(),Math.Max(0,count-page),page);updating=false;}
+    public override string Text{get{return edit==null?base.Text:edit.Text;}set{if(edit==null)base.Text=value;else edit.Text=value;}}
+    public void Clear(){Text="";}
+    protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Card:Parent.BackColor);Shape.Paint(e.Graphics,new Rectangle(0,0,Width-1,Height-1),Theme.Field,edit!=null&&edit.Focused?Theme.Accent:Theme.Border,6);}
+    protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);edit.Focus();}
+}
+
 sealed class RadixChoice {
     public readonly int Value;readonly string title;
     public RadixChoice(int value,string text){Value=value;title=text;}
@@ -367,12 +553,12 @@ internal sealed class BinaryInputPanel : UserControl {
     readonly Button toggle;
     int radix=2;
     public BinaryInputPanel() {
-        BackColor=Theme.Card;ForeColor=Theme.Text;Font=Theme.Font(10);Size=new Size(710,168);
+        BackColor=Theme.Card;ForeColor=Theme.Text;Font=Theme.Font(10);Size=new Size(710,168);Resize+=(s,e)=>Shape.RoundControl(this,8);Shape.RoundControl(this,8);
         var title=Theme.Label("01  /  Ввод текста",16,13,450,32,17,true);
         status=Theme.Label("",18,48,425,25,11,true);
         detail=Theme.Label("",18,75,680,26,10,false,true);
-        toggle=new Button{Location=new Point(460,17),Size=new Size(233,42),Anchor=AnchorStyles.Top|AnchorStyles.Right};toggle.Click+=(s,e)=>SetEnabled(!enabled);
-        var test=new TextBox{Location=new Point(16,105),Size=new Size(677,29),Font=new Font("Consolas",11),ForeColor=Theme.Text,BackColor=Theme.Field,BorderStyle=BorderStyle.FixedSingle,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
+        toggle=new RoundedButton{Location=new Point(460,17),Size=new Size(233,42),Anchor=AnchorStyles.Top|AnchorStyles.Right};toggle.Click+=(s,e)=>SetEnabled(!enabled);
+        var test=new DarkTextBox(false,false){Location=new Point(16,105),Size=new Size(677,29),Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
         var note=Theme.Label("Тестовое поле  •  Ctrl+Shift+F12  •  выключай перед вводом паролей",18,139,675,23,9,false,true);
         Controls.AddRange(new Control[]{title,status,detail,toggle,test,note});
         callback=HandleKey;SetEnabled(false);SetRadix(2);
