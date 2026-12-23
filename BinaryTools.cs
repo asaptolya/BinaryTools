@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
 
-[assembly:System.Reflection.AssemblyVersion("3.0.1.0")]
-[assembly:System.Reflection.AssemblyFileVersion("3.0.1.0")]
+[assembly:System.Reflection.AssemblyVersion("3.0.2.0")]
+[assembly:System.Reflection.AssemblyFileVersion("3.0.2.0")]
 static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -166,7 +166,7 @@ try {
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int one=1;DwmSetWindowAttribute(Handle,20,ref one,4);}catch{}}
     public Reader():this(false){}
     public Reader(bool startup) { initialStartup=startup;prefs=WidgetPrefs.Load();Theme.Accent=WidgetPrefs.Accent(prefs.AccentIndex);
-        Text="Binary Tools 3.0.1";FormBorderStyle=FormBorderStyle.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text="Binary Tools 3.0.2";FormBorderStyle=FormBorderStyle.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ClientSize=new Size(754,724); MinimumSize=Size.Empty;
         StartPosition=FormStartPosition.CenterScreen; BackColor=Theme.Background; ForeColor=Theme.Text; Font=Theme.Font(10);
         var title=new PixelTitle{Location=new Point(24,13),Size=new Size(300,42)};title.MouseDown+=DragWindow;
@@ -224,7 +224,7 @@ try {
     RoundedButton ChromeButton(string caption,int x,int width,Action action){var b=new RoundedButton{Text=caption,Location=new Point(x,5),Size=new Size(width,29),Anchor=AnchorStyles.Top|AnchorStyles.Right};Theme.StyleButton(b,false);b.Click+=(s,e)=>action();chrome.Controls.Add(b);return b;}
     void MakeChrome(){
         chrome=new Panel{Location=Point.Empty,Size=new Size(754,37),BackColor=Theme.Background,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
-        var caption=Theme.Label("● LOCAL  /  3.0.1",24,10,255,22,9,true,true);chrome.Controls.Add(caption);caption.MouseDown+=DragWindow;chrome.MouseDown+=DragWindow;
+        var caption=Theme.Label("● LOCAL  /  3.0.2",24,10,255,22,9,true,true);chrome.Controls.Add(caption);caption.MouseDown+=DragWindow;chrome.MouseDown+=DragWindow;
         compactScan=ChromeButton("Скан",362,78,async()=>await CaptureArea());
         compactButton=ChromeButton("Компактно",447,105,()=>{prefs.Compact=!prefs.Compact;ApplyCompact();SavePrefs();});
         ChromeButton("Настройки",559,97,()=>ShowSettings());ChromeButton("—",663,30,()=>MinimizeWidget());ChromeButton("×",700,30,()=>Close());
@@ -763,16 +763,23 @@ sealed class DarkList:Control {
     protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Up)MoveSelection(selected-1);else if(e.KeyCode==Keys.Down)MoveSelection(selected+1);else if(e.KeyCode==Keys.PageUp)MoveSelection(selected-VisibleRows);else if(e.KeyCode==Keys.PageDown)MoveSelection(selected+VisibleRows);else if(e.KeyCode==Keys.Enter)select(selected);else if(e.KeyCode==Keys.Escape)close();else{base.OnKeyDown(e);return;}e.Handled=true;e.SuppressKeyPress=true;}
 }
 sealed class DarkCombo:Control {
-    public readonly System.Collections.Generic.List<object> Items=new System.Collections.Generic.List<object>();int selected=-1;bool hover;int suppressClickUntil;ToolStripDropDown popup;DarkList dropList;public event EventHandler SelectedIndexChanged;
+    public readonly System.Collections.Generic.List<object> Items=new System.Collections.Generic.List<object>();int selected=-1;bool hover;bool suppressClick;System.Windows.Forms.Timer clickReleaseTimer;ToolStripDropDown popup;DarkList dropList;public event EventHandler SelectedIndexChanged;
     public DarkCombo(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);BackColor=Theme.Field;ForeColor=Theme.Text;Font=Theme.Font(10);TabStop=true;Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.ComboBox;}
     public int SelectedIndex{get{return selected;}set{if(value< -1||value>=Items.Count||selected==value)return;selected=value;Invalidate();if(SelectedIndexChanged!=null)SelectedIndexChanged(this,EventArgs.Empty);}}
     public object SelectedItem{get{return selected>=0&&selected<Items.Count?Items[selected]:null;}}
     protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Parent==null?Theme.Card:Parent.BackColor);Shape.Paint(e.Graphics,new Rectangle(0,0,Width-1,Height-1),hover?Color.FromArgb(19,25,33):Theme.Field,Focused?Theme.Accent:Theme.Border,6);TextRenderer.DrawText(e.Graphics,SelectedItem==null?"":SelectedItem.ToString(),Font,new Rectangle(12,0,Width-39,Height),Theme.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var p=new Pen(Theme.Muted,1.6f)){int x=Width-17,y=Height/2;e.Graphics.DrawLines(p,new Point[]{new Point(x-4,y-2),new Point(x,y+2),new Point(x+4,y-2)});}}
     protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
     protected override void OnGotFocus(EventArgs e){Invalidate();base.OnGotFocus(e);}protected override void OnLostFocus(EventArgs e){Invalidate();base.OnLostFocus(e);}
-    protected override void OnClick(EventArgs e){base.OnClick(e);Focus();if(suppressClickUntil!=0&&unchecked(suppressClickUntil-Environment.TickCount)>0){suppressClickUntil=0;return;}Open();}
+    protected override void OnClick(EventArgs e){base.OnClick(e);Focus();if(suppressClick){ClearClickSuppression();return;}Open();}
     protected override bool IsInputKey(Keys key){return key==Keys.Up||key==Keys.Down||key==Keys.Enter||key==Keys.Space||base.IsInputKey(key);}
     protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Down&&selected+1<Items.Count)SelectedIndex=selected+1;else if(e.KeyCode==Keys.Up&&selected>0)SelectedIndex=selected-1;else if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space)Open();else{base.OnKeyDown(e);return;}e.Handled=true;e.SuppressKeyPress=true;}
+    [DllImport("user32.dll")]static extern short GetAsyncKeyState(int key);
+    void ClearClickSuppression(){suppressClick=false;if(clickReleaseTimer!=null)clickReleaseTimer.Stop();}
+    void SuppressClosingClick(){
+        suppressClick=true;
+        if(clickReleaseTimer==null){clickReleaseTimer=new System.Windows.Forms.Timer{Interval=10};clickReleaseTimer.Tick+=(s,e)=>{if(GetAsyncKeyState(1)>=0)ClearClickSuppression();};}
+        clickReleaseTimer.Start();
+    }
     void Open(){
         if(Items.Count==0||IsDisposed)return;
         if(popup!=null&&!popup.IsDisposed&&popup.Visible){popup.Close();return;}
@@ -780,7 +787,7 @@ sealed class DarkCombo:Control {
             var menu=new ToolStripDropDown{AutoSize=false,Padding=new Padding(0),Margin=new Padding(0),BackColor=Theme.Field,DropShadowEnabled=true};popup=menu;
             dropList=new DarkList(Items,selected,Width,i=>{SelectedIndex=i;if(!menu.IsDisposed&&menu.Visible)menu.Close();},()=>{if(!menu.IsDisposed&&menu.Visible)menu.Close();});
             var host=new ToolStripControlHost(dropList){AutoSize=false,Size=dropList.Size,Margin=new Padding(0),Padding=new Padding(0)};menu.Items.Add(host);menu.Size=dropList.Size;
-            menu.Closed+=(s,e)=>{if(!IsDisposed){if(e.CloseReason==ToolStripDropDownCloseReason.AppClicked&&ClientRectangle.Contains(PointToClient(Cursor.Position)))suppressClickUntil=unchecked(Environment.TickCount+350);Invalidate();}};
+            menu.Closed+=(s,e)=>{if(!IsDisposed){if(e.CloseReason==ToolStripDropDownCloseReason.AppClicked&&ClientRectangle.Contains(PointToClient(Cursor.Position)))SuppressClosingClick();Invalidate();}};
         }
         dropList.Font=Font;dropList.ResetSelected(selected);
         popup.Show(this,new Point(0,Height+3));
@@ -788,7 +795,7 @@ sealed class DarkCombo:Control {
         Invalidate();
     }
     protected override void Dispose(bool disposing){
-        if(disposing&&popup!=null){var old=popup;popup=null;if(!old.IsDisposed){if(old.Visible)old.Close();old.Dispose();}}
+        if(disposing&&clickReleaseTimer!=null){clickReleaseTimer.Stop();clickReleaseTimer.Dispose();clickReleaseTimer=null;}if(disposing&&popup!=null){var old=popup;popup=null;if(!old.IsDisposed){if(old.Visible)old.Close();old.Dispose();}}
         base.Dispose(disposing);
     }
 
