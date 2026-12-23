@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
 
-[assembly:System.Reflection.AssemblyVersion("3.0.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("3.0.0.0")]
+[assembly:System.Reflection.AssemblyVersion("3.0.1.0")]
+[assembly:System.Reflection.AssemblyFileVersion("3.0.1.0")]
 static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -166,7 +166,7 @@ try {
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int one=1;DwmSetWindowAttribute(Handle,20,ref one,4);}catch{}}
     public Reader():this(false){}
     public Reader(bool startup) { initialStartup=startup;prefs=WidgetPrefs.Load();Theme.Accent=WidgetPrefs.Accent(prefs.AccentIndex);
-        Text="Binary Tools 3.0";FormBorderStyle=FormBorderStyle.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text="Binary Tools 3.0.1";FormBorderStyle=FormBorderStyle.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ClientSize=new Size(754,724); MinimumSize=Size.Empty;
         StartPosition=FormStartPosition.CenterScreen; BackColor=Theme.Background; ForeColor=Theme.Text; Font=Theme.Font(10);
         var title=new PixelTitle{Location=new Point(24,13),Size=new Size(300,42)};title.MouseDown+=DragWindow;
@@ -224,7 +224,7 @@ try {
     RoundedButton ChromeButton(string caption,int x,int width,Action action){var b=new RoundedButton{Text=caption,Location=new Point(x,5),Size=new Size(width,29),Anchor=AnchorStyles.Top|AnchorStyles.Right};Theme.StyleButton(b,false);b.Click+=(s,e)=>action();chrome.Controls.Add(b);return b;}
     void MakeChrome(){
         chrome=new Panel{Location=Point.Empty,Size=new Size(754,37),BackColor=Theme.Background,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
-        var caption=Theme.Label("● LOCAL  /  3.0",24,10,255,22,9,true,true);chrome.Controls.Add(caption);caption.MouseDown+=DragWindow;chrome.MouseDown+=DragWindow;
+        var caption=Theme.Label("● LOCAL  /  3.0.1",24,10,255,22,9,true,true);chrome.Controls.Add(caption);caption.MouseDown+=DragWindow;chrome.MouseDown+=DragWindow;
         compactScan=ChromeButton("Скан",362,78,async()=>await CaptureArea());
         compactButton=ChromeButton("Компактно",447,105,()=>{prefs.Compact=!prefs.Compact;ApplyCompact();SavePrefs();});
         ChromeButton("Настройки",559,97,()=>ShowSettings());ChromeButton("—",663,30,()=>MinimizeWidget());ChromeButton("×",700,30,()=>Close());
@@ -469,13 +469,13 @@ sealed class HotkeyBox:Control {
     }
 }
 sealed class DarkSlider:Control {
-    int current,min,max;public event EventHandler ValueChanged;
+    int current,min,max,dragLeft,dragWidth;public event EventHandler ValueChanged;
     public int Value{get{return current;}set{int n=Math.Max(min,Math.Min(max,value));if(current==n)return;current=n;Invalidate();if(ValueChanged!=null)ValueChanged(this,EventArgs.Empty);}}
     public DarkSlider(int value):this(value,30,100){}public DarkSlider(int value,int min,int max){this.min=min;this.max=max;current=Math.Max(min,Math.Min(max,value));BackColor=Theme.Background;ForeColor=Theme.Text;Font=Theme.Font(10,true);TabStop=true;Cursor=Cursors.Hand;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);}
     protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(BackColor);int x=7,w=Math.Max(10,Width-50),y=Height/2;int fill=(int)Math.Round(w*(current-min)/(double)(max-min));Shape.Paint(e.Graphics,new Rectangle(x,y-3,w,6),Theme.Border,Theme.Border,3);if(fill>1)Shape.Paint(e.Graphics,new Rectangle(x,y-3,fill,6),Theme.Accent,Theme.Accent,3);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Theme.Accent))e.Graphics.FillEllipse(b,x+fill-6,y-6,12,12);TextRenderer.DrawText(e.Graphics,current+"%",Font,new Rectangle(Width-42,0,42,Height),Theme.Text,TextFormatFlags.VerticalCenter|TextFormatFlags.Right);}
-    void FromX(int x){Value=min+(int)Math.Round((max-min)*Math.Max(0,Math.Min(1,(x-7)/(double)Math.Max(10,Width-50))));}
-    protected override void OnMouseDown(MouseEventArgs e){if(e.Button==MouseButtons.Left){Focus();Capture=true;FromX(e.X);}base.OnMouseDown(e);}
-    protected override void OnMouseMove(MouseEventArgs e){if(Capture)FromX(e.X);base.OnMouseMove(e);}
+    void FromScreen(int x){Value=min+(int)Math.Round((max-min)*Math.Max(0,Math.Min(1,(x-dragLeft)/(double)Math.Max(10,dragWidth))));}
+    protected override void OnMouseDown(MouseEventArgs e){if(e.Button==MouseButtons.Left){Focus();dragLeft=PointToScreen(new Point(7,0)).X;dragWidth=Math.Max(10,Width-50);Capture=true;FromScreen(PointToScreen(e.Location).X);}base.OnMouseDown(e);}
+    protected override void OnMouseMove(MouseEventArgs e){if(Capture)FromScreen(Cursor.Position.X);base.OnMouseMove(e);}
     protected override void OnMouseUp(MouseEventArgs e){Capture=false;base.OnMouseUp(e);}
     protected override bool IsInputKey(Keys k){return k==Keys.Left||k==Keys.Right||base.IsInputKey(k);}
     protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Left)Value-=1;else if(e.KeyCode==Keys.Right)Value+=1;else base.OnKeyDown(e);}
@@ -570,12 +570,26 @@ sealed class SettingsDialog:Form {
     RoundedButton Btn(string text,int x,int y,int w,int h,bool primary=false){var b=new RoundedButton{Text=text,Location=new Point(x,y),Size=new Size(w,h)};Theme.StyleButton(b,primary);Controls.Add(b);return b;}
     DarkCombo Choose(string label,int x,int y,int w,string[] options,int selected){Controls.Add(Theme.Label(label,x,y,w,22,10,true,true));var c=Theme.Combo(x,y+24,w);c.Items.AddRange(options.Cast<object>());c.SelectedIndex=Math.Max(0,Math.Min(options.Length-1,selected));Controls.Add(c);return c;}
     void Toggle(string label,int y,Func<bool> get,Action<bool> set){Controls.Add(Theme.Label(label,20,y+7,356,28,10));var b=Btn(get()?"Включено":"Выключено",395,y,142,36,get());b.Click+=(s,e)=>{set(!get());b.Text=get()?"Включено":"Выключено";Theme.StyleButton(b,get());b.Invalidate();};}
+    readonly System.Collections.Generic.List<Control> appearanceOrder=new System.Collections.Generic.List<Control>();
+    readonly System.Collections.Generic.Dictionary<Control,Rectangle> appearanceBounds=new System.Collections.Generic.Dictionary<Control,Rectangle>();
+    readonly System.Collections.Generic.Dictionary<Control,float> appearanceFont=new System.Collections.Generic.Dictionary<Control,float>();
+    int dialogScale=100;
+    void RecordAppearance(Control parent){foreach(Control c in parent.Controls){appearanceOrder.Add(c);appearanceBounds[c]=c.Bounds;appearanceFont[c]=c.Font.Size;RecordAppearance(c);}}
+    void ApplyDialogScale(int value){
+        if(dialogScale==value)return;dialogScale=value;Point previous=Location;float ratio=value/100f;
+        SuspendLayout();foreach(Control c in appearanceOrder)c.SuspendLayout();
+        ClientSize=new Size(560*value/100,652*value/100);
+        foreach(Control c in appearanceOrder){var r=appearanceBounds[c];c.Bounds=new Rectangle((int)Math.Round(r.X*ratio),(int)Math.Round(r.Y*ratio),(int)Math.Round(r.Width*ratio),(int)Math.Round(r.Height*ratio));c.Font=new Font(c.Font.FontFamily,Math.Max(7f,appearanceFont[c]*ratio),c.Font.Style);}
+        foreach(Control c in appearanceOrder.AsEnumerable().Reverse())c.ResumeLayout(false);ResumeLayout(false);
+        if(Visible){var area=Screen.FromPoint(previous).WorkingArea;Location=new Point(Math.Max(area.Left,Math.Min(area.Right-Width,previous.X)),Math.Max(area.Top,Math.Min(area.Bottom-Height,previous.Y)));}
+        Shape.RoundControl(this,12);
+    }
     public SettingsDialog(WidgetPrefs p):this(p,null,null){}
     public SettingsDialog(WidgetPrefs p,Action<int> liveOpacity,Action<int> liveScale){
         Result=p.Copy();Text="Binary Tools · Настройки";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterParent;ClientSize=new Size(560,652);BackColor=Theme.Background;ForeColor=Theme.Text;Font=Theme.Font(10);Shape.RoundControl(this,12);
         var title=Theme.Label("Настройки виджета",20,15,430,36,19,true);Controls.Add(title);title.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left){ReleaseCapture();SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}};var close=Btn("×",512,12,30,32);close.Click+=(s,e)=>{DialogResult=DialogResult.Cancel;Close();};
-        Controls.Add(Theme.Label("Прозрачность",20,68,164,22,10,true,true));opacity=new DarkSlider(p.OpacityPercent){Location=new Point(20,92),Size=new Size(164,31)};Controls.Add(opacity);opacity.ValueChanged+=(s,e)=>{Result.OpacityPercent=opacity.Value;if(liveOpacity!=null)liveOpacity(opacity.Value);};
-        Controls.Add(Theme.Label("Масштаб",197,68,164,22,10,true,true));scale=new DarkSlider(p.ScalePercent,80,120){Location=new Point(197,92),Size=new Size(164,31)};Controls.Add(scale);scale.ValueChanged+=(s,e)=>{Result.ScalePercent=scale.Value;if(liveScale!=null)liveScale(scale.Value);};
+        Controls.Add(Theme.Label("Прозрачность",20,68,164,22,10,true,true));opacity=new DarkSlider(p.OpacityPercent){Location=new Point(20,92),Size=new Size(164,31)};Controls.Add(opacity);opacity.ValueChanged+=(s,e)=>{Result.OpacityPercent=opacity.Value;Opacity=opacity.Value/100d;if(liveOpacity!=null)liveOpacity(opacity.Value);};
+        Controls.Add(Theme.Label("Масштаб",197,68,164,22,10,true,true));scale=new DarkSlider(p.ScalePercent,80,120){Location=new Point(197,92),Size=new Size(164,31)};Controls.Add(scale);scale.ValueChanged+=(s,e)=>{Result.ScalePercent=scale.Value;ApplyDialogScale(scale.Value);if(liveScale!=null)liveScale(scale.Value);};
         accent=Choose("Акцент",374,68,163,new[]{"Мятный","Голубой","Фиолетовый","Оранжевый","Розовый"},p.AccentIndex);
         Toggle("Поверх остальных окон",140,()=>Result.TopMost,v=>Result.TopMost=v);
         Toggle("Компактный режим",182,()=>Result.Compact,v=>Result.Compact=v);
@@ -592,6 +606,7 @@ sealed class SettingsDialog:Form {
         var cancel=Btn("Отмена",20,588,130,40);cancel.Click+=(s,e)=>{DialogResult=DialogResult.Cancel;Close();};
         var reset=Btn("Сброс",161,588,130,40);reset.Click+=(s,e)=>{var defaults=new WidgetPrefs{Radix=p.Radix,X=p.X,Y=p.Y};Result=defaults;DialogResult=DialogResult.OK;Close();};
         var save=Btn("Сохранить",302,588,235,40,true);save.Click+=(s,e)=>{if(input.Vk==capture.Vk&&input.Mods==capture.Mods||input.Vk==replace.Vk&&input.Mods==replace.Mods||capture.Vk==replace.Vk&&capture.Mods==replace.Mods){MessageBox.Show("Горячие клавиши не должны совпадать.");return;}Result.OpacityPercent=opacity.Value;Result.ScalePercent=scale.Value;Result.AccentIndex=accent.SelectedIndex;Result.InputVk=input.Vk;Result.InputMods=input.Mods;Result.CaptureVk=capture.Vk;Result.CaptureMods=capture.Mods;Result.ReplaceVk=replace.Vk;Result.ReplaceMods=replace.Mods;DialogResult=DialogResult.OK;Close();};
+        RecordAppearance(this);Opacity=p.OpacityPercent/100d;ApplyDialogScale(p.ScalePercent);
     }
 }
 
