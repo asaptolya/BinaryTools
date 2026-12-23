@@ -156,7 +156,7 @@ try {
         decode=Button("Перевести",243,77,112,false);decode.Click+=(s,e)=>ShowDecoded();
         encoding=Theme.Combo(365,81,148);encoding.Items.AddRange(new object[]{"UTF-8 / ASCII","Windows-1251"});encoding.SelectedIndex=0;
         decodeRadix=Theme.Combo(523,81,170);
-        decodeRadix.Items.Add(new RadixChoice(0,"AUTO · определение"));
+        decodeRadix.Items.Add(new RadixChoice(0,"Авто (система)"));
         foreach(object option in radix.Items){var choice=(RadixChoice)option;decodeRadix.Items.Add(new RadixChoice(choice.Value,AutoRadix.Name(choice.Value)));}
         decodeRadix.SelectedIndex=0;
         var lbl1=Theme.Label("ВХОДНОЙ КОД",17,126,650,22,9,true,true);
