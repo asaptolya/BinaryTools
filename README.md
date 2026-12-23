@@ -1,13 +1,15 @@
 # Binary Tools
 
-A small Windows desktop utility that converts typed text to UTF-8 binary and reads binary text from a user-selected screen region using local Windows OCR.
+A small Windows desktop utility that converts typed text to numeric UTF-8 bytes in any base from 2 to 36 and reads them from a user-selected screen region using local Windows OCR.
+
+![Binary Tools 2.1 dark interface](ui-preview.png)
 
 ## Download and run
 
 Download [BinaryTools.exe](bin/BinaryTools.exe) and open it on Windows 10 or 11. No installation, administrator rights, internet connection or separate OCR download is required. Windows must have an OCR language pack installed.
 
-- **Ctrl + Shift + F12** — toggle binary typing (off by default).
-- **Ctrl + Shift + F11** — select a region of the screen and decode the binary text.
+- **Ctrl + Shift + F12** — toggle numeric typing in the selected base (off by default).
+- **Ctrl + Shift + F11** — select a region of the screen and decode the numeric text.
 - **Esc** — cancel the selection.
 - Paste binary into the upper decoder field to decode manually.
 
@@ -15,6 +17,10 @@ Download [BinaryTools.exe](bin/BinaryTools.exe) and open it on Windows 10 or 11.
 `А` → `11010000 10010000`
 
 The decoder accepts separated and concatenated bytes, including mixed whitespace, and tolerates common OCR misread characters. Irrecoverable portions are marked with U+FFFD (�) rather than discarding the rest of the message. Exact recovery cannot be guaranteed after a missing or extra bit.
+
+## Number systems (v2.1)
+
+Select an option in the shared dropdown: binary (2), octal (8), decimal (10), hexadecimal (16), or any other base through 36. The same base is used by both live typing and decoding. Each UTF-8 byte is zero-padded to a fixed width appropriate for that base, e.g. A = 01000001 (binary), 101 (octal), 065 (decimal), 41 (hexadecimal). Spaced or joined fixed-width sequences are accepted. The text encoding selector controls decoding as UTF-8 or Windows-1251; typing uses UTF-8.
 
 ## Privacy and limitations
 

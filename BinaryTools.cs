@@ -10,6 +10,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
 
+[assembly:System.Reflection.AssemblyVersion("2.1.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.1.0.0")]
 static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -28,6 +30,14 @@ static class Program {
                 if(Reader.Decode("01001000 11111111 01101001",true)!="H\uFFFDi") return 16;
                 if(Reader.Decode("01001000 01101001 11010000",true)!="Hi\uFFFD") return 17;
                 try { Reader.Decode("01001",true); return 3; } catch(FormatException) {}
+                for(int b=2;b<=36;b++){
+                    string warning;string original="Hello Привет!";
+                    string encoded=NumericCodec.Encode(original,b);
+                    if(NumericCodec.Decode(encoded,b,true,out warning)!=original)return 30+b;
+                    if(NumericCodec.Decode(encoded.Replace(" ",""),b,true,out warning)!=original)return 70+b;
+                }
+                {string w;if(NumericCodec.Decode("41 D0 90",16,true,out w)!="AА"||NumericCodec.Decode("065 208 144",10,true,out w)!="AА"||NumericCodec.Decode("101 320 220",8,true,out w)!="AА")return 110;}
+
                 string sample="01001000 01101001 00100000 11010000 10010000";
                 using (var image=new Bitmap(1400,120)) using(var g=Graphics.FromImage(image)) using(var font=new Font("Consolas",32,FontStyle.Bold)) {
                     g.Clear(Color.White);
@@ -45,7 +55,7 @@ static class Program {
         }
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        if(args.Length>0 && args[0]=="--ui-smoke"){using(var form=new Reader()){return form.Controls.Count>=10 ? 0:8;}}
+        if(args.Length>0 && args[0]=="--ui-smoke"){using(var form=new Reader()){return form.Controls.Count>=6 ? 0:8;}}
         Application.Run(new Reader());
         return 0;
     }
@@ -116,31 +126,46 @@ try {
     } finally { if ($null -ne $bitmap) { $bitmap.Dispose() } }
 } finally { if ($null -ne $stream) { $stream.Dispose() } }
 ";
+    readonly ComboBox radix;
+    int CurrentRadix { get { return ((RadixChoice)radix.SelectedItem).Value; } }
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+    protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int one=1;DwmSetWindowAttribute(Handle,20,ref one,4);}catch{}}
     public Reader() {
-        Text="Binary Tools — ввод и перевод";
-        ClientSize=new Size(670,640); MinimumSize=new Size(686,679);
-        StartPosition=FormStartPosition.CenterScreen; BackColor=Color.FromArgb(23,26,32); ForeColor=Color.WhiteSmoke; Font=new Font("Segoe UI",10);
-        var heading=new Label {Text="Двоичный код → текст",Font=new Font("Segoe UI Semibold",17),Location=new Point(17,12),AutoSize=true};
-        capture=Button("Выбрать область экрана",17,52,265); capture.Click+=async(s,e)=>await CaptureArea();
-        decode=Button("Перевести",292,52,130); decode.Click+=(s,e)=>ShowDecoded();
-        encoding=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(435,56),Size=new Size(218,28)};
-        encoding.Items.AddRange(new object[]{"UTF-8 / ASCII","Windows-1251"}); encoding.SelectedIndex=0; encoding.SelectedIndexChanged+=(s,e)=>{if(raw!=null&&!busy)ShowDecoded();};
-        var lbl1=new Label {Text="Распознанный код (можно исправить или вставить вручную)",Location=new Point(17,103),AutoSize=true};
-        raw=TextField(17,128,636,122,false);
-        var lbl2=new Label {Text="Расшифрованный текст",Location=new Point(17,264),AutoSize=true};
-        result=TextField(17,290,636,119,true);
-        copy=Button("Копировать текст",17,425,175); copy.Click+=(s,e)=>{if(result.Text.Length>0)try{Clipboard.SetText(result.Text);status.Text="Скопировано.";}catch{status.Text="Буфер обмена занят."; }};
-        status=new Label {Text="Ctrl+Shift+F11 • выделение области • Esc — отмена",Location=new Point(204,426),Size=new Size(448,44),ForeColor=Color.LightGray};
-        Controls.AddRange(new Control[]{heading,capture,decode,encoding,lbl1,raw,lbl2,result,copy,status});
-        foreach(Control control in Controls) control.Top+=160;
-        inputPanel=new BinaryInputPanel { Location=new Point(17,12), Size=new Size(636,147) };
-        Controls.Add(inputPanel);
+        Text="Binary Tools 2.1";
+        ClientSize=new Size(754,688); MinimumSize=new Size(770,727);
+        StartPosition=FormStartPosition.CenterScreen; BackColor=Theme.Background; ForeColor=Theme.Text; Font=Theme.Font(10);
+        var title=Theme.Label("Binary Tools",24,13,300,42,24,true);
+        var sub=Theme.Label("Ввод и обратный перевод  /  локально",26,53,380,25,10,false,true);
+        var baseLabel=Theme.Label("СИСТЕМА СЧИСЛЕНИЯ",492,13,240,20,9,true,true);
+        radix=Theme.Combo(492,34,238);
+        foreach(int b in new int[]{2,8,10,16})radix.Items.Add(new RadixChoice(b,b==2?"BIN  ·  2 — Двоичная":b==8?"OCT  ·  8 — Восьмеричная":b==10?"DEC  ·  10 — Десятичная":"HEX  ·  16 — Шестнадцатеричная"));
+        for(int b=3;b<=36;b++)if(b!=8&&b!=10&&b!=16)radix.Items.Add(new RadixChoice(b,"BASE "+b+"  ·  Основание "+b));
+        radix.SelectedIndex=0;radix.Anchor=AnchorStyles.Top|AnchorStyles.Right;baseLabel.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        inputPanel=new BinaryInputPanel {Location=new Point(22,88),Size=new Size(710,168),Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
+        var card=new Panel{Location=new Point(22,270),Size=new Size(710,396),BackColor=Theme.Card,Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right};
+        var heading=Theme.Label("02  /  Обратный перевод",16,13,465,32,17,true);
+        var tip=Theme.Label("Выдели код на экране или вставь его вручную.",18,47,650,25,10,false,true);
+        capture=Button("Выбрать область  ·  F11",16,77,270,true);capture.Click+=async(s,e)=>await CaptureArea();
+        decode=Button("Перевести",296,77,136,false);decode.Click+=(s,e)=>ShowDecoded();
+        encoding=Theme.Combo(448,81,245);encoding.Items.AddRange(new object[]{"UTF-8 / ASCII","Windows-1251"});encoding.SelectedIndex=0;
+        var lbl1=Theme.Label("ВХОДНОЙ КОД",17,126,650,22,9,true,true);
+        raw=TextField(16,150,677,77,false);
+        var lbl2=Theme.Label("РАСШИФРОВАННЫЙ ТЕКСТ",17,239,650,22,9,true,true);
+        result=TextField(16,263,677,68,true);
+        copy=Button("Копировать результат",16,344,201,false);copy.Click+=(s,e)=>{if(result.Text.Length>0)try{Clipboard.SetText(result.Text);status.Text="Скопировано.";}catch{status.Text="Буфер обмена занят."; }};
+        status=Theme.Label("Ctrl+Shift+F11  •  Esc — отмена",230,344,461,46,9,false,true);
+        card.Controls.AddRange(new Control[]{heading,tip,capture,decode,encoding,lbl1,raw,lbl2,result,copy,status});
+        Controls.AddRange(new Control[]{title,sub,baseLabel,radix,inputPanel,card});
         raw.Enter+=(s,e)=>inputPanel.SetEnabled(false);
-        raw.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right; result.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
-        copy.Anchor=AnchorStyles.Bottom|AnchorStyles.Left; status.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
+        raw.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;result.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
+        copy.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;status.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
+        encoding.SelectedIndexChanged+=(s,e)=>{if(raw.Text.Length>0&&!busy)ShowDecoded();};
+        radix.SelectedIndexChanged+=(s,e)=>{inputPanel.SetRadix(CurrentRadix);if(raw.Text.Length>0&&!busy)ShowDecoded();};
+        inputPanel.SetRadix(CurrentRadix);
     }
-    Button Button(string caption,int x,int y,int width){return new Button {Text=caption,Location=new Point(x,y),Size=new Size(width,38),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(45,50,62),ForeColor=Color.WhiteSmoke};}
-    TextBox TextField(int x,int y,int w,int h,bool readOnly) {return new TextBox {Multiline=true,ScrollBars=ScrollBars.Vertical,ReadOnly=readOnly,Location=new Point(x,y),Size=new Size(w,h),Font=new Font("Consolas",12),BackColor=Color.FromArgb(37,41,49),ForeColor=Color.WhiteSmoke};}
+    Button Button(string caption,int x,int y,int width,bool primary){var b=new Button{Text=caption,Location=new Point(x,y),Size=new Size(width,38)};Theme.StyleButton(b,primary);return b;}
+    TextBox TextField(int x,int y,int w,int h,bool readOnly){return new TextBox{Multiline=true,ScrollBars=ScrollBars.Vertical,ReadOnly=readOnly,Location=new Point(x,y),Size=new Size(w,h),Font=new Font("Consolas",12),BackColor=Theme.Field,ForeColor=Theme.Text,BorderStyle=BorderStyle.FixedSingle};}
+
     protected override void OnShown(EventArgs e) {base.OnShown(e);registered=RegisterHotKey(Handle,1,2|4|0x4000,0x7A); typingRegistered=RegisterHotKey(Handle,2,2|4|0x4000,0x7B); if(!typingRegistered)Text+=" (F12 занята)";if(!registered)status.Text="Горячая клавиша занята. Используй кнопку.";}
     protected override void OnFormClosed(FormClosedEventArgs e){inputPanel.SetEnabled(false);if(registered)UnregisterHotKey(Handle,1);if(typingRegistered)UnregisterHotKey(Handle,2);base.OnFormClosed(e);}
     protected override void WndProc(ref Message m) { if(m.Msg==WM_HOTKEY && m.WParam.ToInt32()==1) { BeginInvoke(new Action(async()=>await CaptureArea())); } else if(m.Msg==WM_HOTKEY && m.WParam.ToInt32()==2 && !busy) inputPanel.Toggle(); base.WndProc(ref m); }
@@ -200,7 +225,7 @@ try {
     }
     void ShowDecoded() {
         try{
-            string warning;result.Text=DecodeDetailed(raw.Text,encoding.SelectedIndex==0,out warning);
+            string warning;result.Text=NumericCodec.Decode(raw.Text,CurrentRadix,encoding.SelectedIndex==0,out warning);
             status.Text=warning.Length==0 ? "Готово. Код распознан; при необходимости поправь цифры." : warning;
         }
         catch(FormatException e){result.Clear();status.Text=e.Message;}
@@ -250,6 +275,60 @@ try {
         finally{busy=false;capture.Enabled=true;decode.Enabled=true;if(!IsDisposed){Show();Activate();}}
     }
 }
+static class Theme {
+    public static readonly Color Background=Color.FromArgb(8,10,14), Card=Color.FromArgb(17,21,28), Field=Color.FromArgb(11,14,19), Border=Color.FromArgb(41,50,61), Text=Color.FromArgb(231,239,246), Muted=Color.FromArgb(149,163,177), Accent=Color.FromArgb(78,217,158);
+    public static Font Font(float size,bool bold=false){return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular);}
+    public static Label Label(string text,int x,int y,int width,int height,float size=10,bool bold=false,bool muted=false){return new Label{Text=text,Location=new Point(x,y),Size=new Size(width,height),Font=Font(size,bold),ForeColor=muted?Muted:Text,BackColor=Color.Transparent};}
+    public static void StyleButton(Button b,bool primary){
+        b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=primary?0:1;b.FlatAppearance.BorderColor=Border;
+        b.BackColor=primary?Accent:Color.FromArgb(25,32,40);b.ForeColor=primary?Background:Text;
+        b.Font=Font(10,true);b.Cursor=Cursors.Hand;b.FlatAppearance.MouseOverBackColor=primary?Color.FromArgb(112,235,181):Color.FromArgb(41,51,62);
+        b.FlatAppearance.MouseDownBackColor=primary?Color.FromArgb(49,180,122):Color.FromArgb(52,64,77);
+    }
+    public static ComboBox Combo(int x,int y,int w){
+        var c=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(x,y),Size=new Size(w,29),BackColor=Field,ForeColor=Text,Font=Font(10),FlatStyle=FlatStyle.Flat,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=26,IntegralHeight=false,DropDownHeight=280};
+        c.DrawItem+=(s,e)=>{if(e.Index<0)return;bool sel=(e.State&DrawItemState.Selected)!=0;using(var bg=new SolidBrush(sel?Color.FromArgb(34,59,51):Field))e.Graphics.FillRectangle(bg,e.Bounds);TextRenderer.DrawText(e.Graphics,c.Items[e.Index].ToString(),c.Font,new Rectangle(e.Bounds.X+8,e.Bounds.Y,e.Bounds.Width-9,e.Bounds.Height),sel?Accent:Text,TextFormatFlags.VerticalCenter|TextFormatFlags.Left);};
+        return c;
+    }
+}
+sealed class RadixChoice {
+    public readonly int Value;readonly string title;
+    public RadixChoice(int value,string text){Value=value;title=text;}
+    public override string ToString(){return title;}
+}
+static class NumericCodec {
+    const string Digits="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    public static int Width(int radix){int n=255,w=0;do{w++;n/=radix;}while(n>0);return w;}
+    public static string FormatByte(int b,int radix){var s=new StringBuilder();do{s.Insert(0,Digits[b%radix]);b/=radix;}while(b>0);return s.ToString().PadLeft(Width(radix),'0');}
+    public static string Encode(string value,int radix){return String.Join(" ",Encoding.UTF8.GetBytes(value).Select(b=>FormatByte(b,radix)))+" ";}
+    static int Parse(string value,int radix){int n=0;foreach(char c in value){int digit=Digits.IndexOf(Char.ToUpperInvariant(c));if(digit<0||digit>=radix)return -1;n=n*radix+digit;if(n>255)return -1;}return n;}
+    public static string Decode(string value,int radix,bool utf8,out string warning){
+        if(radix==2)return Reader.DecodeDetailed(value,utf8,out warning);
+        var groups=new System.Collections.Generic.List<string>();var chunk=new StringBuilder();int ignored=0,corrected=0,broken=0;
+        foreach(char c in value){char v=Char.ToUpperInvariant(c);int d=Digits.IndexOf(v);if(d>=0&&d<radix){chunk.Append(v);continue;}
+            if("OoОоøØΟο".IndexOf(c)>=0){chunk.Append('0');corrected++;continue;}
+            if("Il|Іі".IndexOf(c)>=0){chunk.Append('1');corrected++;continue;}
+            if(chunk.Length>0){groups.Add(chunk.ToString());chunk.Clear();}
+            if(!Char.IsWhiteSpace(c)&&",;:_-".IndexOf(c)<0)ignored++;
+        }
+        if(chunk.Length>0)groups.Add(chunk.ToString());
+        if(groups.Count==0)throw new FormatException("Код в выбранной системе не найден.");
+        int width=Width(radix);string flat=String.Concat(groups.ToArray());
+        var bytes=new System.Collections.Generic.List<byte>();var result=new StringBuilder();
+        Encoding enc=utf8?(Encoding)new UTF8Encoding(false,false):Encoding.GetEncoding(1251);
+        Action flush=()=>{if(bytes.Count>0){result.Append(enc.GetString(bytes.ToArray()));bytes.Clear();}};
+        Action<string> emit=s=>{int b=Parse(s,radix);if(b<0){flush();result.Append('\uFFFD');broken++;}else bytes.Add((byte)b);};
+        bool allFixed=flat.Length%width==0;
+        if(allFixed)for(int i=0;i<flat.Length;i+=width)if(Parse(flat.Substring(i,width),radix)<0){allFixed=false;break;}
+        if(allFixed){for(int i=0;i<flat.Length;i+=width)emit(flat.Substring(i,width));}
+        else foreach(string group in groups){if(group.Length<=width){emit(group);continue;}int i=0;for(;i+width<=group.Length;i+=width)emit(group.Substring(i,width));if(i<group.Length){flush();result.Append('\uFFFD');broken++;}}
+        flush();string decoded=result.ToString();
+        int bad=decoded.Count(c=>c=='\uFFFD');
+        warning=(ignored+corrected+broken+bad>0)?"Частичное восстановление: исправлено "+corrected+", пропущено "+ignored+", повреждено "+bad+".":"";
+        return decoded;
+    }
+}
+
 internal sealed class BinaryInputPanel : UserControl {
     const int WH_KEYBOARD_LL = 13, WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105, WM_HOTKEY = 0x312;
     const int VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_CAPITAL = 0x14, VK_LWIN = 0x5B, VK_RWIN = 0x5C;
@@ -286,35 +365,30 @@ internal sealed class BinaryInputPanel : UserControl {
     readonly bool[] suppressed = new bool[256];
     readonly Label status, detail;
     readonly Button toggle;
+    int radix=2;
     public BinaryInputPanel() {
-        
-        Size = new Size(636, 147);
-        
-        
-        
-        
-        BackColor = Color.FromArgb(23, 26, 32);
-        ForeColor = Color.WhiteSmoke;
-        Font = new Font("Segoe UI", 10);
-        status = new Label { Location = new Point(0,3), Size = new Size(371,31), Font = new Font("Segoe UI Semibold", 16) };
-        detail = new Label { Location = new Point(0,39), Size = new Size(636,48), Text = "UTF-8: A → 01000001\nРусские буквы — по два байта. Ctrl+Shift+F12 — переключить." };
-        toggle = new Button { Location = new Point(388,3), Size = new Size(248,37), FlatStyle = FlatStyle.Flat, BackColor=Color.FromArgb(45,50,62), ForeColor=Color.White };
-        toggle.Click += (s,e) => SetEnabled(!enabled);
-        var test = new TextBox { Location = new Point(0,88), Size = new Size(636,27), Font = new Font("Consolas", 10), ForeColor=Color.WhiteSmoke, BackColor=Color.FromArgb(45,50,62) };
-        var note = new Label { Location = new Point(0,117), Size = new Size(636,29), ForeColor=Color.LightGray, Text="Тестовое поле выше. Отключай перед вводом паролей. Ничего не записывается и не отправляется." };
-        Controls.AddRange(new Control[] {status,detail,toggle,test,note});
-        SetEnabled(false);
-        callback = HandleKey;
+        BackColor=Theme.Card;ForeColor=Theme.Text;Font=Theme.Font(10);Size=new Size(710,168);
+        var title=Theme.Label("01  /  Ввод текста",16,13,450,32,17,true);
+        status=Theme.Label("",18,48,425,25,11,true);
+        detail=Theme.Label("",18,75,680,26,10,false,true);
+        toggle=new Button{Location=new Point(460,17),Size=new Size(233,42),Anchor=AnchorStyles.Top|AnchorStyles.Right};toggle.Click+=(s,e)=>SetEnabled(!enabled);
+        var test=new TextBox{Location=new Point(16,105),Size=new Size(677,29),Font=new Font("Consolas",11),ForeColor=Theme.Text,BackColor=Theme.Field,BorderStyle=BorderStyle.FixedSingle,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
+        var note=Theme.Label("Тестовое поле  •  Ctrl+Shift+F12  •  выключай перед вводом паролей",18,139,675,23,9,false,true);
+        Controls.AddRange(new Control[]{title,status,detail,toggle,test,note});
+        callback=HandleKey;SetEnabled(false);SetRadix(2);
     }
+    public void SetRadix(int value){radix=value;detail.Text="UTF-8: A  →  "+NumericCodec.FormatByte(65,radix)+"  •  "+NumericCodec.Width(radix)+" знаков на байт";}
+
     public void SetEnabled(bool on) {
         if (on && hook == IntPtr.Zero) {
             hook = SetWindowsHookEx(WH_KEYBOARD_LL,callback,GetModuleHandle(null),0);
             if (hook == IntPtr.Zero) { on = false; MessageBox.Show("Не удалось включить преобразование. Обычный ввод сохранён."); }
         }
         enabled = on;
-        status.Text = enabled ? "● ДВОИЧНЫЙ ВВОД ВКЛЮЧЁН" : "○ ОБЫЧНЫЙ ВВОД";
-        status.ForeColor = enabled ? Color.FromArgb(95,222,148) : Color.LightGray;
-        toggle.Text = enabled ? "Выключить" : "Включить двоичный ввод";
+        status.Text = enabled ? "● РЕЖИМ ВКЛЮЧЁН" : "○ Обычный ввод";
+        status.ForeColor = enabled ? Theme.Accent : Theme.Muted;
+        toggle.Text = enabled ? "Выключить режим" : "Включить режим";
+        Theme.StyleButton(toggle,!enabled);
         if (!enabled && hook != IntPtr.Zero && !suppressed.Any(x => x)) {
             UnhookWindowsHookEx(hook); hook = IntPtr.Zero;
         }
@@ -366,7 +440,7 @@ internal sealed class BinaryInputPanel : UserControl {
             if (n<=0 || n>buf.Length) return CallNextHookEx(hook,code,w,l);
             string printable=buf.ToString(0,n);
             if (printable.Any(c=>Char.IsControl(c))) return CallNextHookEx(hook,code,w,l);
-            string binary=Encode(printable);
+            string binary=NumericCodec.Encode(printable,radix);
             var inputs=new INPUT[binary.Length*2];
             for(int i=0;i<binary.Length;i++) {
                 inputs[2*i]=new INPUT {type=1,data=new UNION {key=new KEY {scan=binary[i],flags=KEYEVENTF_UNICODE}}};
