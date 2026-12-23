@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
 
-[assembly:System.Reflection.AssemblyVersion("3.0.2.0")]
-[assembly:System.Reflection.AssemblyFileVersion("3.0.2.0")]
+[assembly:System.Reflection.AssemblyVersion("3.0.3.0")]
+[assembly:System.Reflection.AssemblyFileVersion("3.0.3.0")]
 static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -46,6 +46,18 @@ static class Program {
                 {string w;if(AutoRadix.Decode("0x41 D0 90",2,true,out w)!="AА")return 160;
                 if(AutoRadix.Decode("41",2,true,out w).Length==0||!w.Contains("возможны"))return 161;}
                 for(int i=0;i<5;i++){double angle=(-90+i*72)*Math.PI/180;var pt=new Point((int)(100*Math.Cos(angle)),(int)(100*Math.Sin(angle)));if(RadialOverlay.Sector(Point.Empty,pt)!=i)return 210+i;}if(RadialOverlay.Sector(Point.Empty,new Point(3,3))!=-1)return 216;
+                {string w;
+                    string mixed=NumericCodec.Encode("Привет ",2)+NumericCodec.Encode("друг ",10)+NumericCodec.Encode("мир",16);
+                    if(AutoRadix.Decode(mixed,2,true,out w)!="Привет друг мир")return 217;
+                    string separated=NumericCodec.Encode("Hello",2).Trim()+"\n"+NumericCodec.Encode("Привет",16).Trim();
+                    if(AutoRadix.Decode(separated,2,true,out w)!="Hello\r\nПривет")return 218;
+                    string explicitMixed="BIN: "+NumericCodec.Encode("A ",2)+"DEC: "+NumericCodec.Encode("Б ",10)+"HEX: "+NumericCodec.Encode("C",16);
+                    if(AutoRadix.Decode(explicitMixed,2,true,out w)!="A Б C")return 219;
+                    string sameBase="0xD0 0x90";
+                    if(AutoRadix.Decode(sameBase,2,true,out w)!="А")return 223;
+                    if(AutoRadix.Decode("01000001 066 43",2,true,out w)!="ABC")return 224;
+                    if(AutoRadix.Decode("01000001 42",2,true,out w)!="AB")return 225;
+                }
                 string sample="01001000 01101001 00100000 11010000 10010000";
                 using (var image=new Bitmap(1400,120)) using(var g=Graphics.FromImage(image)) using(var font=new Font("Consolas",32,FontStyle.Bold)) {
                     g.Clear(Color.White);
@@ -166,7 +178,7 @@ try {
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int one=1;DwmSetWindowAttribute(Handle,20,ref one,4);}catch{}}
     public Reader():this(false){}
     public Reader(bool startup) { initialStartup=startup;prefs=WidgetPrefs.Load();Theme.Accent=WidgetPrefs.Accent(prefs.AccentIndex);
-        Text="Binary Tools 3.0.2";FormBorderStyle=FormBorderStyle.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text="Binary Tools 3.0.3";FormBorderStyle=FormBorderStyle.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ClientSize=new Size(754,724); MinimumSize=Size.Empty;
         StartPosition=FormStartPosition.CenterScreen; BackColor=Theme.Background; ForeColor=Theme.Text; Font=Theme.Font(10);
         var title=new PixelTitle{Location=new Point(24,13),Size=new Size(300,42)};title.MouseDown+=DragWindow;
@@ -224,7 +236,7 @@ try {
     RoundedButton ChromeButton(string caption,int x,int width,Action action){var b=new RoundedButton{Text=caption,Location=new Point(x,5),Size=new Size(width,29),Anchor=AnchorStyles.Top|AnchorStyles.Right};Theme.StyleButton(b,false);b.Click+=(s,e)=>action();chrome.Controls.Add(b);return b;}
     void MakeChrome(){
         chrome=new Panel{Location=Point.Empty,Size=new Size(754,37),BackColor=Theme.Background,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
-        var caption=Theme.Label("● LOCAL  /  3.0.2",24,10,255,22,9,true,true);chrome.Controls.Add(caption);caption.MouseDown+=DragWindow;chrome.MouseDown+=DragWindow;
+        var caption=Theme.Label("● LOCAL  /  3.0.3",24,10,255,22,9,true,true);chrome.Controls.Add(caption);caption.MouseDown+=DragWindow;chrome.MouseDown+=DragWindow;
         compactScan=ChromeButton("Скан",362,78,async()=>await CaptureArea());
         compactButton=ChromeButton("Компактно",447,105,()=>{prefs.Compact=!prefs.Compact;ApplyCompact();SavePrefs();});
         ChromeButton("Настройки",559,97,()=>ShowSettings());ChromeButton("—",663,30,()=>MinimizeWidget());ChromeButton("×",700,30,()=>Close());
@@ -663,14 +675,14 @@ static class AutoRadix {
         if(s.Length>=3&&letters/(double)s.Length>.65)value+=0.4;
         return value;
     }
-    public static string Decode(string code,int preferred,bool utf8,out string warning){
+    static string DecodeSingle(string code,int preferred,bool utf8,out string warning,out int detected){detected=preferred;
         var trimmed=code.Trim();if(trimmed.Length==0)throw new FormatException("Введите код.");
         int forced=0;
         string[] prefixes={"0b","0o","0d","0x"};int[] bases={2,8,10,16};
         for(int i=0;i<prefixes.Length;i++)if(trimmed.StartsWith(prefixes[i],StringComparison.OrdinalIgnoreCase)){
             forced=bases[i];trimmed=System.Text.RegularExpressions.Regex.Replace(trimmed,@"(?i)(?<![0-9A-Z])"+prefixes[i],"");break;
         }
-        if(forced>0){string w;string txt=NumericCodec.Decode(trimmed,forced,utf8,out w);warning="Префикс: "+Name(forced)+(w.Length>0?". "+w:"");return txt;}
+        if(forced>0){detected=forced;string w;string txt=NumericCodec.Decode(trimmed,forced,utf8,out w);warning="Префикс: "+Name(forced)+(w.Length>0?". "+w:"");return txt;}
         var tokens=System.Text.RegularExpressions.Regex.Matches(trimmed,@"[0-9A-Za-z+/]+").Cast<System.Text.RegularExpressions.Match>().Select(m=>m.Value).ToArray();
         var candidates=new System.Collections.Generic.List<Candidate>();string flat=String.Concat(tokens);
         bool binary=flat.Length>=8&&flat.All(c=>c=='0'||c=='1');
@@ -683,13 +695,69 @@ static class AutoRadix {
         if(candidates.Count==0){
             string w;string text=NumericCodec.Decode(code,preferred,utf8,out w);warning="Не определено. Попытка "+Name(preferred)+". "+w;return text;
         }
-        var ranked=candidates.OrderByDescending(c=>c.Score).ThenBy(c=>c.Base).ToList();var best=ranked[0];
+        var ranked=candidates.OrderByDescending(c=>c.Score).ThenBy(c=>c.Base).ToList();var best=ranked[0];detected=best.Base;
         var close=ranked.Where(c=>c.Base!=best.Base&&c.Score>=best.Score-1.0).OrderByDescending(c=>c.Base==2||c.Base==8||c.Base==10||c.Base==16).ThenByDescending(c=>c.Score).Take(4).Select(c=>Name(c.Base)).ToArray();
         warning="Авто: "+Name(best.Base);
         if(close.Length>0||best.Text.Length<=2&&ranked.Count>1)warning+=" · возможны "+String.Join(", ",close.Length>0?close:ranked.Skip(1).Take(3).Select(c=>Name(c.Base)).ToArray())+". Можно выбрать вручную.";
         else warning+=" · наиболее вероятный вариант.";
         return best.Text;
     }
+    sealed class Piece {public int Base;public string Text,Warning;}
+    static Piece ReadPiece(string code,int preferred,bool utf8){int b;string w;string text=DecodeSingle(code,preferred,utf8,out w,out b);return new Piece{Base=b,Text=text,Warning=w};}
+    static string JoinPieces(System.Collections.Generic.List<Piece> pieces,string separator,out string warning,bool explicitMarkers){
+        string sequence=String.Join(" → ",pieces.Select(p=>Name(p.Base)).ToArray());
+        bool uncertain=pieces.Any(p=>p.Warning.IndexOf("возможны",StringComparison.OrdinalIgnoreCase)>=0||p.Warning.IndexOf("Не определено",StringComparison.OrdinalIgnoreCase)>=0||p.Text.IndexOf('\uFFFD')>=0);
+        warning=(explicitMarkers?"Смешанный (метки): ":"Смешанный (авто): ")+sequence+(uncertain?". Есть неоднозначные или повреждённые части.":". Проверь основания, если код без меток.");
+        return String.Join(separator,pieces.Select(p=>p.Text).ToArray());
+    }
+    static int MarkerBase(string marker){
+        string m=marker.ToUpperInvariant().Replace(" ","").Replace("\t","").TrimEnd(':');
+        if(m=="0B"||m=="BIN")return 2;if(m=="0O"||m=="OCT")return 8;if(m=="0D"||m=="DEC")return 10;if(m=="0X"||m=="HEX")return 16;
+        int b;if(m.StartsWith("BASE")&&int.TryParse(m.Substring(4),out b)&&b>=2&&b<=64)return b;return 0;
+    }
+    static bool TryMarked(string code,int preferred,bool utf8,out string text,out string warning){
+        text=null;warning=null;
+        var matches=System.Text.RegularExpressions.Regex.Matches(code,@"(?i)(?<![0-9A-Za-z+/])(?:BIN\s*:|OCT\s*:|DEC\s*:|HEX\s*:|BASE\s*\d{1,2}\s*:|0[bodx](?=\s*[0-9A-F]))");
+        if(matches.Count==0)return false;
+        var segments=new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int,string>>();
+        if(matches[0].Index>0){string before=code.Substring(0,matches[0].Index).Trim(' ','\r','\n','\t',';','|');if(before.Length>0)segments.Add(new System.Collections.Generic.KeyValuePair<int,string>(0,before));}
+        for(int i=0;i<matches.Count;i++){var m=matches[i];int b=MarkerBase(m.Value);if(b==0)return false;int end=i+1<matches.Count?matches[i+1].Index:code.Length;string data=code.Substring(m.Index+m.Length,end-m.Index-m.Length).Trim(' ','\r','\n','\t',';','|');if(data.Length==0)return false;
+            if(segments.Count>0&&segments[segments.Count-1].Key==b){var last=segments[segments.Count-1];segments[segments.Count-1]=new System.Collections.Generic.KeyValuePair<int,string>(b,last.Value+" "+data);}
+            else segments.Add(new System.Collections.Generic.KeyValuePair<int,string>(b,data));
+        }
+        if(segments.Count==1&&segments[0].Key!=0){int b=segments[0].Key;string w;text=NumericCodec.Decode(segments[0].Value,b,utf8,out w);warning="Явное основание: "+Name(b)+(w.Length>0?". "+w:"");return true;}
+        var pieces=new System.Collections.Generic.List<Piece>();
+        foreach(var part in segments){if(part.Key==0)pieces.Add(ReadPiece(part.Value,preferred,utf8));else{string w;string decoded=NumericCodec.Decode(part.Value,part.Key,utf8,out w);pieces.Add(new Piece{Base=part.Key,Text=decoded,Warning=w});}}
+        text=JoinPieces(pieces,"",out warning,true);return true;
+    }
+    static bool ReadSeparate(string[] parts,int preferred,bool utf8,out System.Collections.Generic.List<Piece> pieces){
+        pieces=new System.Collections.Generic.List<Piece>();try{foreach(string part in parts){if(String.IsNullOrWhiteSpace(part))continue;var p=ReadPiece(part,preferred,utf8);if(p.Text.Length==0||p.Text.Any(c=>Char.IsControl(c)&&c!='\t'&&c!='\n'&&c!='\r')||p.Text.IndexOf('\uFFFD')>=0)return false;pieces.Add(p);}return pieces.Count>=2&&pieces.Select(p=>p.Base).Distinct().Count()>1;}catch(FormatException){return false;}
+    }
+    static int ShapeOf(string t){if(t.Length>=8&&t.Length%8==0&&t.All(c=>c=='0'||c=='1'))return 8;if(t.Length==3&&t.All(Char.IsDigit))return 3;if(t.Length==2)return 2;return 0;}
+    static bool TryShapeRuns(string code,int preferred,bool utf8,out System.Collections.Generic.List<Piece> pieces){
+        pieces=null;var tokens=System.Text.RegularExpressions.Regex.Matches(code,@"[0-9A-Za-z+/]+").Cast<System.Text.RegularExpressions.Match>().Select(m=>m.Value).ToArray();
+        if(tokens.Length<2)return false;bool hasBinary=tokens.Any(t=>ShapeOf(t)==8);var runs=new System.Collections.Generic.List<string>();var current=new System.Collections.Generic.List<string>();int last=-1;
+        foreach(string t in tokens){int shape=ShapeOf(t);if(shape==0)return false;if(last!=-1&&shape!=last){if(current.Count<2&&!hasBinary)return false;runs.Add(String.Join(" ",current.ToArray()));current.Clear();}current.Add(t);last=shape;}
+        if(current.Count<2&&!hasBinary)return false;runs.Add(String.Join(" ",current.ToArray()));if(runs.Count<2||runs.Count>16)return false;
+        return ReadSeparate(runs.ToArray(),preferred,utf8,out pieces);
+    }
+    public static string Decode(string code,int preferred,bool utf8,out string warning){
+        if(String.IsNullOrWhiteSpace(code))throw new FormatException("Введите код.");
+        string marked;if(TryMarked(code,preferred,utf8,out marked,out warning))return marked;
+        Piece single=null;FormatException failure=null;try{single=ReadPiece(code,preferred,utf8);}catch(FormatException ex){failure=ex;}double baseline=single==null?-1000:TextScore(single.Text);
+        var lines=System.Text.RegularExpressions.Regex.Split(code,@"\r?\n|\s+[|;]\s+");
+        System.Collections.Generic.List<Piece> pieces;
+        if(lines.Length>1&&ReadSeparate(lines,preferred,utf8,out pieces)){
+            string candidate=String.Join("\r\n",pieces.Select(p=>p.Text).ToArray());
+            if(TextScore(candidate)>=baseline-0.1)return JoinPieces(pieces,"\r\n",out warning,false);
+        }
+        if(TryShapeRuns(code,preferred,utf8,out pieces)){
+            string candidate=String.Concat(pieces.Select(p=>p.Text).ToArray());
+            if(TextScore(candidate)>=baseline-0.05)return JoinPieces(pieces,"",out warning,false);
+        }
+        if(single==null)throw failure;warning=single.Warning;return single.Text;
+    }
+
 }
 
 static class Shape {
