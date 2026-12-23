@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
 
-[assembly:System.Reflection.AssemblyVersion("2.3.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("2.3.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.1.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.3.1.0")]
 static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -62,7 +62,7 @@ static class Program {
         }
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        if(args.Length>0 && args[0]=="--ui-smoke"){using(var form=new Reader()){return form.Controls.Count>=6 ? 0:8;}}
+        if(args.Length>0 && args[0]=="--ui-smoke"){using(var form=new Reader()){var input=form.Controls.OfType<BinaryInputPanel>().Single();var button=input.Controls.OfType<RoundedButton>().Single();if(input.Controls.Cast<Control>().Any(c=>c!=button&&c.Bounds.IntersectsWith(button.Bounds)))return 9;return form.Controls.Count>=6 ? 0:8;}}
         Application.Run(new Reader());
         return 0;
     }
@@ -138,7 +138,7 @@ try {
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int one=1;DwmSetWindowAttribute(Handle,20,ref one,4);}catch{}}
     public Reader() {
-        Text="Binary Tools 2.3";
+        Text="Binary Tools 2.3.1";
         ClientSize=new Size(754,688); MinimumSize=new Size(770,727);
         StartPosition=FormStartPosition.CenterScreen; BackColor=Theme.Background; ForeColor=Theme.Text; Font=Theme.Font(10);
         var title=Theme.Label("Binary Tools",24,13,300,42,24,true);
@@ -554,7 +554,7 @@ internal sealed class BinaryInputPanel : UserControl {
     int radix=2;
     public BinaryInputPanel() {
         BackColor=Theme.Card;ForeColor=Theme.Text;Font=Theme.Font(10);Size=new Size(710,168);Resize+=(s,e)=>Shape.RoundControl(this,8);Shape.RoundControl(this,8);
-        var title=Theme.Label("01  /  Ввод текста",16,13,450,32,17,true);
+        var title=Theme.Label("01  /  Ввод текста",16,13,420,32,17,true);
         status=Theme.Label("",18,48,425,25,11,true);
         detail=Theme.Label("",18,75,680,26,10,false,true);
         toggle=new RoundedButton{Location=new Point(460,17),Size=new Size(233,42),Anchor=AnchorStyles.Top|AnchorStyles.Right};toggle.Click+=(s,e)=>SetEnabled(!enabled);
