@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
 
-[assembly:System.Reflection.AssemblyVersion("2.3.2.0")]
-[assembly:System.Reflection.AssemblyFileVersion("2.3.2.0")]
+[assembly:System.Reflection.AssemblyVersion("2.4.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.4.0.0")]
 static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -63,7 +63,17 @@ static class Program {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         if(args.Length>0 && args[0]=="--ui-smoke"){using(var form=new Reader()){var input=form.Controls.OfType<BinaryInputPanel>().Single();var button=input.Controls.OfType<RoundedButton>().Single();if(input.Controls.Cast<Control>().Any(c=>c!=button&&c.Bounds.IntersectsWith(button.Bounds)))return 9;return form.Controls.Count>=6 ? 0:8;}}
-        Application.Run(new Reader());
+        if(args.Contains("--selection-smoke")){
+            int exit=230;string diagnostics="";
+            using(var reader=new Reader()){reader.PreviewMode=true;
+                using(var test=new Form()){test.Text="Binary Tools — тест выделения";test.StartPosition=FormStartPosition.CenterScreen;test.Size=new Size(420,150);test.TopMost=true;
+                    var edit=new TextBox{Location=new Point(20,30),Width=360,Text="Привет"};test.Controls.Add(edit);
+                    test.Shown+=async(sender,e)=>{try{test.Activate();await Task.Delay(350);bool bin=await reader.TestReplacement(test,edit,2);bool hex=await reader.TestReplacement(test,edit,16);diagnostics="BIN="+bin+" HEX="+hex+" "+reader.SelectionTrace;exit=bin&&hex?0:231;}catch(Exception ex){diagnostics=ex.GetType().Name;exit=232;}finally{File.WriteAllText(Path.Combine(Path.GetTempPath(),"BinaryTools-selection-test.txt"),diagnostics);test.Close();}};
+                    Application.Run(test);
+                }
+            }return exit;
+        }
+        Application.Run(new Reader(args.Contains("--startup")));
         return 0;
     }
 }
@@ -137,11 +147,12 @@ try {
     int CurrentRadix { get { return ((RadixChoice)radix.SelectedItem).Value; } }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int one=1;DwmSetWindowAttribute(Handle,20,ref one,4);}catch{}}
-    public Reader() {
-        Text="Binary Tools 2.3.2";
-        ClientSize=new Size(754,688); MinimumSize=new Size(770,727);
+    public Reader():this(false){}
+    public Reader(bool startup) { initialStartup=startup;prefs=WidgetPrefs.Load();Theme.Accent=WidgetPrefs.Accent(prefs.AccentIndex);
+        Text="Binary Tools 2.4";FormBorderStyle=FormBorderStyle.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        ClientSize=new Size(754,724); MinimumSize=Size.Empty;
         StartPosition=FormStartPosition.CenterScreen; BackColor=Theme.Background; ForeColor=Theme.Text; Font=Theme.Font(10);
-        var title=Theme.Label("Binary Tools",24,13,300,42,24,true);
+        var title=new PixelTitle{Location=new Point(24,13),Size=new Size(300,42)};title.MouseDown+=DragWindow;
         var sub=Theme.Label("Ввод и обратный перевод  /  локально",26,53,380,25,10,false,true);
         var baseLabel=Theme.Label("СИСТЕМА ВВОДА",430,13,300,20,9,true,true);
         radix=Theme.Combo(430,34,300);
@@ -166,20 +177,108 @@ try {
         copy=Button("Копировать результат",16,344,201,false);copy.Click+=(s,e)=>{if(result.Text.Length>0)try{Clipboard.SetText(result.Text);status.Text="Скопировано.";}catch{status.Text="Буфер обмена занят."; }};
         status=Theme.Label("Ctrl+Shift+F11  •  Esc — отмена",230,344,461,46,9,false,true);
         card.Controls.AddRange(new Control[]{heading,tip,capture,decode,encoding,decodeRadix,lbl1,raw,lbl2,result,copy,status});
-        Controls.AddRange(new Control[]{title,sub,baseLabel,radix,inputPanel,card});
+        Controls.AddRange(new Control[]{title,sub,baseLabel,radix,inputPanel,card});decoderCard=card;
+        foreach(Control c in Controls)c.Top+=36;MakeChrome();
         raw.Enter+=(s,e)=>inputPanel.SetEnabled(false);
         raw.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;result.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom;
         copy.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;status.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
         encoding.SelectedIndexChanged+=(s,e)=>{if(raw.Text.Length>0&&!busy)ShowDecoded();};
-        radix.SelectedIndexChanged+=(s,e)=>{inputPanel.SetRadix(CurrentRadix);};
+        radix.SelectedIndexChanged+=(s,e)=>{inputPanel.SetRadix(CurrentRadix);SavePrefs();};
         decodeRadix.SelectedIndexChanged+=(s,e)=>{if(raw.Text.Length>0&&!busy)ShowDecoded();};
-        inputPanel.SetRadix(CurrentRadix);
+        for(int i=0;i<radix.Items.Count;i++)if(((RadixChoice)radix.Items[i]).Value==prefs.Radix){radix.SelectedIndex=i;break;}
+        inputPanel.SetRadix(CurrentRadix);ApplySettings();
+        if(prefs.X!=int.MinValue&&prefs.Y!=int.MinValue&&Screen.AllScreens.Any(sc=>sc.WorkingArea.Contains(new Point(prefs.X+50,prefs.Y+20)))){StartPosition=FormStartPosition.Manual;Location=new Point(prefs.X,prefs.Y);}
     }
     Button Button(string caption,int x,int y,int width,bool primary){var b=new RoundedButton{Text=caption,Location=new Point(x,y),Size=new Size(width,38)};Theme.StyleButton(b,primary);return b;}
     DarkTextBox TextField(int x,int y,int w,int h,bool readOnly){return new DarkTextBox(true,readOnly){Location=new Point(x,y),Size=new Size(w,h)};}
-    protected override void OnShown(EventArgs e) {base.OnShown(e);registered=RegisterHotKey(Handle,1,2|4|0x4000,0x7A); typingRegistered=RegisterHotKey(Handle,2,2|4|0x4000,0x7B); if(!typingRegistered)Text+=" (F12 занята)";if(!registered)status.Text="Горячая клавиша занята. Используй кнопку.";}
-    protected override void OnFormClosed(FormClosedEventArgs e){inputPanel.SetEnabled(false);if(registered)UnregisterHotKey(Handle,1);if(typingRegistered)UnregisterHotKey(Handle,2);base.OnFormClosed(e);}
-    protected override void WndProc(ref Message m) { if(m.Msg==WM_HOTKEY && m.WParam.ToInt32()==1) { BeginInvoke(new Action(async()=>await CaptureArea())); } else if(m.Msg==WM_HOTKEY && m.WParam.ToInt32()==2 && !busy) inputPanel.Toggle(); base.WndProc(ref m); }
+    WidgetPrefs prefs;
+    RoundedPanel decoderCard;
+    Panel chrome;
+    RoundedButton compactButton,compactScan;
+    NotifyIcon tray;ContextMenuStrip trayMenu;ToolStripMenuItem trayMode;
+    bool initialStartup,forceExit,previewMode,replaceRegistered,ready;int appliedScale=100;
+    public bool PreviewMode{get{return previewMode;}set{previewMode=value;}}
+    [DllImport("user32.dll")]static extern bool ReleaseCapture();
+    [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
+    [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")]static extern short GetAsyncKeyState(int key);
+    void DragWindow(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left){ReleaseCapture();SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}}
+    RoundedButton ChromeButton(string caption,int x,int width,Action action){var b=new RoundedButton{Text=caption,Location=new Point(x,5),Size=new Size(width,29),Anchor=AnchorStyles.Top|AnchorStyles.Right};Theme.StyleButton(b,false);b.Click+=(s,e)=>action();chrome.Controls.Add(b);return b;}
+    void MakeChrome(){
+        chrome=new Panel{Location=Point.Empty,Size=new Size(754,37),BackColor=Theme.Background,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right};
+        var caption=Theme.Label("● LOCAL  /  2.4",24,10,255,22,9,true,true);chrome.Controls.Add(caption);caption.MouseDown+=DragWindow;chrome.MouseDown+=DragWindow;
+        compactScan=ChromeButton("Скан",362,78,async()=>await CaptureArea());
+        compactButton=ChromeButton("Компактно",447,105,()=>{prefs.Compact=!prefs.Compact;ApplyCompact();SavePrefs();});
+        ChromeButton("Настройки",559,97,()=>ShowSettings());ChromeButton("—",663,30,()=>MinimizeWidget());ChromeButton("×",700,30,()=>Close());
+        Controls.Add(chrome);chrome.BringToFront();
+        MouseDown+=DragWindow;Resize+=(s,e)=>{if(WindowState!=FormWindowState.Minimized)Shape.RoundControl(this,12);};Shape.RoundControl(this,12);
+    }
+    void SavePrefs(){if(previewMode||!ready)return;try{if(Visible&&WindowState==FormWindowState.Normal){prefs.X=Left;prefs.Y=Top;}prefs.Radix=CurrentRadix;prefs.Save();}catch{}}
+    void ApplyCompact(){
+        if(decoderCard==null)return;decoderCard.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;decoderCard.Visible=!prefs.Compact;compactScan.Visible=prefs.Compact;compactButton.Text=prefs.Compact?"Развернуть":"Компактно";
+        ClientSize=new Size(754*appliedScale/100,(prefs.Compact?306:724)*appliedScale/100);
+        // The decoder's anchored controls retain their intended full-size card bounds.
+        if(!prefs.Compact)decoderCard.Height=396*appliedScale/100;
+        Shape.RoundControl(this,12);
+    }
+    void ScaleFonts(Control root,float factor){foreach(Control child in root.Controls){if(child.Font!=null)child.Font=new Font(child.Font.FontFamily,Math.Max(7f,child.Font.Size*factor),child.Font.Style);ScaleFonts(child,factor);}}
+    void ApplySettings(){
+        Theme.Accent=WidgetPrefs.Accent(prefs.AccentIndex);TopMost=prefs.TopMost;Opacity=prefs.OpacityPercent/100d;
+        if(appliedScale!=prefs.ScalePercent){Point before=Location;bool compact=prefs.Compact;prefs.Compact=false;ApplyCompact();float factor=prefs.ScalePercent/(float)appliedScale;SuspendLayout();Scale(new SizeF(factor,factor));ScaleFonts(this,factor);appliedScale=prefs.ScalePercent;Location=before;prefs.Compact=compact;ResumeLayout();}
+        ApplyCompact();Theme.StyleButton(capture,true);Theme.StyleButton(decode,false);Theme.StyleButton(copy,false);inputPanel.RefreshModeColors();foreach(var b in new Button[]{capture,decode,copy})b.Font=Theme.Font(10*appliedScale/100f,true);inputPanel.SetButtonScale(appliedScale);
+        inputPanel.SetHotkeyLabels(prefs.InputKey,prefs.ReplaceKey);
+        capture.Text="Выбрать область · F"+prefs.CaptureKey;Invalidate(true);
+    }
+    void ShowSettings(){if(busy)return;inputPanel.SetEnabled(false);ShowWidget();using(var dlg=new SettingsDialog(prefs)){if(dlg.ShowDialog(this)!=DialogResult.OK)return;var old=prefs;prefs=dlg.Result;
+        try{if(old.Startup!=prefs.Startup||prefs.Startup)WidgetPrefs.SetStartup(prefs.Startup);}catch(Exception e){prefs.Startup=old.Startup;MessageBox.Show("Автозапуск не изменён: "+e.Message);}
+        ApplySettings();RegisterKeys();SavePrefs();}}
+    void RegisterKeys(){if(previewMode)return;if(registered)UnregisterHotKey(Handle,1);if(typingRegistered)UnregisterHotKey(Handle,2);if(replaceRegistered)UnregisterHotKey(Handle,3);
+        registered=RegisterHotKey(Handle,1,2|4|0x4000,(uint)(0x6F+prefs.CaptureKey));typingRegistered=RegisterHotKey(Handle,2,2|4|0x4000,(uint)(0x6F+prefs.InputKey));replaceRegistered=RegisterHotKey(Handle,3,2|4|0x4000,(uint)(0x6F+prefs.ReplaceKey));
+        status.Text=registered&&typingRegistered&&replaceRegistered?"Ctrl+Shift+F"+prefs.CaptureKey+" — захват  •  F"+prefs.ReplaceKey+" — выделение":"Некоторые горячие клавиши заняты. Измени их в настройках.";
+    }
+    void MakeTray(){if(previewMode||tray!=null)return;
+        trayMenu=new ContextMenuStrip{BackColor=Theme.Card,ForeColor=Theme.Text,ShowImageMargin=false};
+        trayMenu.Items.Add("Открыть Binary Tools",null,(s,e)=>ShowWidget());trayMode=new ToolStripMenuItem("Включить кодирование");trayMode.Click+=(s,e)=>inputPanel.Toggle();trayMenu.Items.Add(trayMode);
+        trayMenu.Items.Add("Перевести область экрана",null,async(s,e)=>await CaptureArea());trayMenu.Items.Add("Настройки",null,(s,e)=>ShowSettings());trayMenu.Items.Add(new ToolStripSeparator());trayMenu.Items.Add("Выход",null,(s,e)=>{forceExit=true;Close();});
+        tray=new NotifyIcon{Icon=Icon,Text="Binary Tools — обычный ввод",ContextMenuStrip=trayMenu,Visible=true};tray.DoubleClick+=(s,e)=>ShowWidget();inputPanel.ModeChanged+=(s,e)=>UpdateTray();UpdateTray();
+    }
+    void UpdateTray(){if(tray==null)return;trayMode.Text=inputPanel.ModeEnabled?"Выключить кодирование":"Включить кодирование";tray.Text=inputPanel.ModeEnabled?"Binary Tools — кодирование активно":"Binary Tools — обычный ввод";}
+    void HideWidget(){SavePrefs();Hide();ShowInTaskbar=false;}
+    void ShowWidget(){ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
+    void MinimizeWidget(){if(prefs.MinimizeTray)HideWidget();else WindowState=FormWindowState.Minimized;}
+    protected override void OnShown(EventArgs e){base.OnShown(e);if(previewMode)return;ready=true;RegisterKeys();MakeTray();if(initialStartup&&prefs.StartHidden)BeginInvoke(new Action(HideWidget));}
+    protected override void OnFormClosing(FormClosingEventArgs e){if(!previewMode&&!forceExit&&prefs.CloseTray&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideWidget();return;}SavePrefs();base.OnFormClosing(e);}
+    protected override void OnFormClosed(FormClosedEventArgs e){inputPanel.SetEnabled(false);if(registered)UnregisterHotKey(Handle,1);if(typingRegistered)UnregisterHotKey(Handle,2);if(replaceRegistered)UnregisterHotKey(Handle,3);if(tray!=null){tray.Visible=false;tray.Dispose();}if(trayMenu!=null)trayMenu.Dispose();base.OnFormClosed(e);}
+    protected override void WndProc(ref Message m){if(m.Msg==WM_HOTKEY){int id=m.WParam.ToInt32();if(id==1)BeginInvoke(new Action(async()=>await CaptureArea()));else if(id==2&&!busy)inputPanel.Toggle();else if(id==3&&!busy)BeginInvoke(new Action(async()=>await ReplaceSelection()));}base.WndProc(ref m);}
+    internal string SelectionTrace="";
+    void TraceSelection(string stage){if(previewMode)SelectionTrace+=stage;}
+    internal async Task<bool> TestReplacement(Form test,TextBox edit,int radixValue){
+        if(GetForegroundWindow()!=test.Handle){TraceSelection(" foreground-mismatch");return false;}
+        for(int i=0;i<radix.Items.Count;i++)if(((RadixChoice)radix.Items[i]).Value==radixValue){radix.SelectedIndex=i;break;}
+        edit.Text="Привет";edit.Focus();edit.SelectAll();await Task.Delay(120);
+        if(GetForegroundWindow()!=test.Handle){TraceSelection(" foreground-mismatch");return false;}
+        await ReplaceSelection();return edit.Text==NumericCodec.Encode("Привет",radixValue).TrimEnd();
+    }
+    async Task ReplaceSelection(){
+        if(busy){TraceSelection(" busy");return;}busy=true;inputPanel.SetEnabled(false);var target=GetForegroundWindow();IDataObject original=null;uint copied=0,own=0;
+        try{
+            if(target==IntPtr.Zero||BinaryInputPanel.IsPasswordFocus()){TraceSelection(" target-invalid");return;}
+            for(int i=0;i<15&&(GetAsyncKeyState(0x11)<0||GetAsyncKeyState(0x10)<0);i++)await Task.Delay(40);
+            if(GetAsyncKeyState(0x11)<0||GetAsyncKeyState(0x10)<0||GetForegroundWindow()!=target){TraceSelection(" modifier-or-focus");return;}
+            try{original=Clipboard.GetDataObject();}catch{TraceSelection(" clipboard-busy");return;}
+            uint before=GetClipboardSequenceNumber();if(!BinaryInputPanel.SendCtrlChord(0x43)){TraceSelection(" copy-injection-failed");return;}
+            for(int i=0;i<12&&GetClipboardSequenceNumber()==before;i++)await Task.Delay(45);
+            copied=GetClipboardSequenceNumber();if(copied==before){TraceSelection(" copy-not-changed");copied=0;return;}if(GetForegroundWindow()!=target||!Clipboard.ContainsText()){TraceSelection(" copy-no-text-or-focus");return;}
+            string selected=Clipboard.GetText();if(String.IsNullOrEmpty(selected)){TraceSelection(" selection-empty");return;}
+            if(GetForegroundWindow()!=target||GetClipboardSequenceNumber()!=copied){TraceSelection(" changed");return;}
+            string encoded=NumericCodec.Encode(selected,CurrentRadix).TrimEnd();Clipboard.SetText(encoded);own=GetClipboardSequenceNumber();
+            if(GetForegroundWindow()==target){if(BinaryInputPanel.SendCtrlChord(0x56))TraceSelection(" paste-sent");else TraceSelection(" paste-injection-failed");}else TraceSelection(" paste-focus");
+            await Task.Delay(400);
+        }catch(Exception ex){TraceSelection(" error:"+ex.GetType().Name);status.Text="Не удалось заменить выделение: "+ex.Message;}
+        finally{try{uint last=GetClipboardSequenceNumber();if(own!=0&&last==own||own==0&&copied!=0&&last==copied){if(original!=null)Clipboard.SetDataObject(original,true);else Clipboard.Clear();}}catch{}busy=false;}
+    }
+
     public static string Decode(string value,bool utf8) {
         string warning; return DecodeDetailed(value,utf8,out warning);
     }
@@ -278,16 +377,66 @@ try {
             if(area.Width>16000||area.Height>16000||(long)area.Width*area.Height>50000000)throw new Exception("Слишком большая область.");
             using(var bmp=new Bitmap(area.Width,area.Height,PixelFormat.Format32bppArgb)) {
                 using(var g=Graphics.FromImage(bmp)) g.CopyFromScreen(area.Location,Point.Empty,area.Size);
-                Show();Activate();status.Text="Распознаю двоичный код…";
+                prefs.Compact=false;ApplyCompact();ShowWidget();status.Text="Распознаю двоичный код…";
                 raw.Text=await Task.Run(()=>Ocr(bmp));
                 ShowDecoded();
             }
         }catch(Exception e){status.Text=e.Message;result.Clear();}
-        finally{busy=false;capture.Enabled=true;decode.Enabled=true;if(!IsDisposed){Show();Activate();}}
+        finally{busy=false;capture.Enabled=true;decode.Enabled=true;if(!IsDisposed){ShowWidget();}}
     }
 }
+sealed class WidgetPrefs {
+    public int OpacityPercent=100,ScalePercent=100,AccentIndex=0,InputKey=12,CaptureKey=11,ReplaceKey=10,Radix=2,X=int.MinValue,Y=int.MinValue;
+    public bool TopMost=false,Compact=false,MinimizeTray=true,CloseTray=false,Startup=false,StartHidden=true;
+    static string FileName{get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BinaryTools","widget-settings.txt");}}
+    const string RunKey="HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const string RunName="BinaryToolsWidget";
+    public WidgetPrefs Copy(){return (WidgetPrefs)MemberwiseClone();}
+    public static Color Accent(int i){return new[]{Color.FromArgb(78,217,158),Color.FromArgb(104,170,255),Color.FromArgb(184,134,255),Color.FromArgb(255,167,98),Color.FromArgb(255,120,151)}[Math.Max(0,Math.Min(4,i))];}
+    public static WidgetPrefs Load(){var p=new WidgetPrefs();try{
+        if(File.Exists(FileName))foreach(string line in File.ReadAllLines(FileName)){int at=line.IndexOf('=');if(at<=0)continue;string key=line.Substring(0,at);string val=line.Substring(at+1);var field=typeof(WidgetPrefs).GetField(key);if(field==null)continue;int n;bool b;if(field.FieldType==typeof(int)&&int.TryParse(val,out n))field.SetValue(p,n);else if(field.FieldType==typeof(bool)&&bool.TryParse(val,out b))field.SetValue(p,b);}
+        p.Startup=Microsoft.Win32.Registry.GetValue(RunKey,RunName,null)!=null;
+    }catch{}p.OpacityPercent=Math.Max(30,Math.Min(100,p.OpacityPercent));p.ScalePercent=Math.Max(80,Math.Min(120,p.ScalePercent));p.AccentIndex=Math.Max(0,Math.Min(4,p.AccentIndex));p.Radix=Math.Max(2,Math.Min(36,p.Radix));if(p.InputKey<1||p.InputKey>12||p.CaptureKey<1||p.CaptureKey>12||p.ReplaceKey<1||p.ReplaceKey>12||p.InputKey==p.CaptureKey||p.InputKey==p.ReplaceKey||p.CaptureKey==p.ReplaceKey){p.InputKey=12;p.CaptureKey=11;p.ReplaceKey=10;}return p;}
+    public void Save(){string file=FileName;Directory.CreateDirectory(Path.GetDirectoryName(file));File.WriteAllLines(file,typeof(WidgetPrefs).GetFields().Where(f=>!f.IsStatic).Select(f=>f.Name+"="+f.GetValue(this)).ToArray());}
+    public static void SetStartup(bool enabled){using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true)){if(key==null)throw new InvalidOperationException("Не удалось открыть настройки автозапуска.");if(enabled)key.SetValue(RunName,"\""+Application.ExecutablePath+"\" --startup");else key.DeleteValue(RunName,false);}}
+}
+sealed class PixelTitle:Control {
+    static readonly System.Collections.Generic.Dictionary<char,string[]> Glyphs=new System.Collections.Generic.Dictionary<char,string[]>{
+        {'B',new[]{"11110","10001","10001","11110","10001","10001","11110"}},{'I',new[]{"111","010","010","010","010","010","111"}},{'N',new[]{"10001","11001","11001","10101","10011","10011","10001"}},{'A',new[]{"01110","10001","10001","11111","10001","10001","10001"}},{'R',new[]{"11110","10001","10001","11110","10100","10010","10001"}},{'Y',new[]{"10001","10001","01010","00100","00100","00100","00100"}},{'T',new[]{"11111","00100","00100","00100","00100","00100","00100"}},{'O',new[]{"01110","10001","10001","10001","10001","10001","01110"}},{'L',new[]{"10000","10000","10000","10000","10000","10000","11111"}},{'S',new[]{"01111","10000","10000","01110","00001","00001","11110"}}};
+    public PixelTitle(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer,true);BackColor=Theme.Background;}
+    protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(BackColor);int unit=Math.Max(2,Math.Min(4,Height/9));int x=0,y=(Height-unit*7)/2;using(var b=new SolidBrush(Theme.Text))using(var a=new SolidBrush(Theme.Accent)){foreach(char c in "BINARY TOOLS"){if(c==' '){x+=unit*3;continue;}var g=Glyphs[c];for(int row=0;row<7;row++)for(int col=0;col<g[row].Length;col++)if(g[row][col]=='1')e.Graphics.FillRectangle(c=='T'||c=='O'?a:b,x+col*unit,y+row*unit,unit,unit);x+=(g[0].Length+1)*unit;}}}
+}
+sealed class SettingsDialog:Form {
+    public WidgetPrefs Result;readonly DarkCombo opacity,scale,accent,input,capture,replace;
+    readonly System.Collections.Generic.Dictionary<RoundedButton,Func<bool>> toggles=new System.Collections.Generic.Dictionary<RoundedButton,Func<bool>>();
+    [DllImport("user32.dll")]static extern bool ReleaseCapture();[DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
+    RoundedButton Btn(string text,int x,int y,int w,int h,bool primary=false){var b=new RoundedButton{Text=text,Location=new Point(x,y),Size=new Size(w,h)};Theme.StyleButton(b,primary);Controls.Add(b);return b;}
+    DarkCombo Choose(string label,int x,int y,int w,string[] options,int selected){Controls.Add(Theme.Label(label,x,y,w,22,10,true,true));var c=Theme.Combo(x,y+24,w);c.Items.AddRange(options.Cast<object>());c.SelectedIndex=Math.Max(0,Math.Min(options.Length-1,selected));Controls.Add(c);return c;}
+    void Toggle(string label,int y,Func<bool> get,Action<bool> set){Controls.Add(Theme.Label(label,20,y+7,356,28,10));var b=Btn(get()?"Включено":"Выключено",395,y,142,36,get());b.Click+=(s,e)=>{set(!get());b.Text=get()?"Включено":"Выключено";Theme.StyleButton(b,get());b.Invalidate();};}
+    public SettingsDialog(WidgetPrefs p){
+        Result=p.Copy();Text="Binary Tools · Настройки";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterParent;ClientSize=new Size(560,610);BackColor=Theme.Background;ForeColor=Theme.Text;Font=Theme.Font(10);Shape.RoundControl(this,12);
+        var title=Theme.Label("Настройки виджета",20,15,430,36,19,true);Controls.Add(title);title.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left){ReleaseCapture();SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}};var close=Btn("×",512,12,30,32);close.Click+=(s,e)=>{DialogResult=DialogResult.Cancel;Close();};
+        opacity=Choose("Прозрачность",20,68,164,new[]{"30%","40%","50%","60%","70%","80%","90%","100%"},(p.OpacityPercent-30)/10);
+        scale=Choose("Масштаб",197,68,164,new[]{"80%","90%","100%","110%","120%"},(p.ScalePercent-80)/10);
+        accent=Choose("Акцент",374,68,163,new[]{"Мятный","Голубой","Фиолетовый","Оранжевый","Розовый"},p.AccentIndex);
+        Toggle("Поверх остальных окон",140,()=>Result.TopMost,v=>Result.TopMost=v);
+        Toggle("Компактный режим",182,()=>Result.Compact,v=>Result.Compact=v);
+        Toggle("Сворачивать в системный трей",224,()=>Result.MinimizeTray,v=>Result.MinimizeTray=v);
+        Toggle("Крестик скрывает в трей",266,()=>Result.CloseTray,v=>Result.CloseTray=v);
+        Toggle("Запускать вместе с Windows",308,()=>Result.Startup,v=>Result.Startup=v);
+        Toggle("Автозапуск сразу в трее",350,()=>Result.StartHidden,v=>Result.StartHidden=v);
+        var keys=Enumerable.Range(1,12).Select(i=>"Ctrl+Shift+F"+i).ToArray();
+        input=Choose("Переключить ввод",20,406,164,keys,p.InputKey-1);capture=Choose("Захватить код",197,406,164,keys,p.CaptureKey-1);replace=Choose("Кодировать текст",374,406,163,keys,p.ReplaceKey-1);
+        Controls.Add(Theme.Label("Настройки сохраняются локально. Автозапуск включается только по твоему выбору.",20,474,517,42,9,false,true));
+        var cancel=Btn("Отмена",20,546,130,40);cancel.Click+=(s,e)=>{DialogResult=DialogResult.Cancel;Close();};
+        var reset=Btn("Сброс",161,546,130,40);reset.Click+=(s,e)=>{var defaults=new WidgetPrefs{Radix=p.Radix,X=p.X,Y=p.Y};Result=defaults;DialogResult=DialogResult.OK;Close();};
+        var save=Btn("Сохранить",302,546,235,40,true);save.Click+=(s,e)=>{if(input.SelectedIndex==capture.SelectedIndex||input.SelectedIndex==replace.SelectedIndex||capture.SelectedIndex==replace.SelectedIndex){MessageBox.Show("Горячие клавиши не должны совпадать.");return;}Result.OpacityPercent=30+opacity.SelectedIndex*10;Result.ScalePercent=80+scale.SelectedIndex*10;Result.AccentIndex=accent.SelectedIndex;Result.InputKey=input.SelectedIndex+1;Result.CaptureKey=capture.SelectedIndex+1;Result.ReplaceKey=replace.SelectedIndex+1;DialogResult=DialogResult.OK;Close();};
+    }
+}
+
 static class Theme {
-    public static readonly Color Background=Color.FromArgb(8,10,14), Card=Color.FromArgb(17,21,28), Field=Color.FromArgb(11,14,19), Border=Color.FromArgb(41,50,61), Text=Color.FromArgb(231,239,246), Muted=Color.FromArgb(149,163,177), Accent=Color.FromArgb(78,217,158);
+    public static readonly Color Background=Color.FromArgb(8,10,14), Card=Color.FromArgb(17,21,28), Field=Color.FromArgb(11,14,19), Border=Color.FromArgb(41,50,61), Text=Color.FromArgb(231,239,246), Muted=Color.FromArgb(149,163,177);
+    public static Color Accent=Color.FromArgb(78,217,158);
     public static Font Font(float size,bool bold=false){return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular);}
     public static Label Label(string text,int x,int y,int width,int height,float size=10,bool bold=false,bool muted=false){return new Label{Text=text,Location=new Point(x,y),Size=new Size(width,height),Font=Font(size,bold),ForeColor=muted?Muted:Text,BackColor=Color.Transparent};}
     public static void StyleButton(Button b,bool primary){
@@ -579,6 +728,19 @@ internal sealed class BinaryInputPanel : UserControl {
     }
     public void SetRadix(int value){radix=value;detail.Text="UTF-8: A  →  "+NumericCodec.FormatByte(65,radix)+"  •  "+NumericCodec.Width(radix)+" знаков на байт";}
 
+    public bool ModeEnabled {get{return enabled;}} public event EventHandler ModeChanged;
+    public void RefreshModeColors(){status.ForeColor=enabled?Theme.Accent:Theme.Muted;Theme.StyleButton(toggle,!enabled);Invalidate(true);}
+    public void SetButtonScale(int scale){toggle.Font=Theme.Font(10*scale/100f,true);}
+    public void SetHotkeyLabels(int inputKey,int replaceKey){foreach(var label in Controls.OfType<Label>())if(label.Text.StartsWith("Тестовое поле"))label.Text="Ctrl+Shift+F"+inputKey+" — ввод  ·  F"+replaceKey+" — выделение  ·  не для паролей";}
+    public static bool SendCtrlChord(ushort vk){
+        var keys=new INPUT[4];
+        keys[0]=new INPUT{type=1,data=new UNION{key=new KEY{vk=0x11}}};
+        keys[1]=new INPUT{type=1,data=new UNION{key=new KEY{vk=vk}}};
+        keys[2]=new INPUT{type=1,data=new UNION{key=new KEY{vk=vk,flags=KEYEVENTF_KEYUP}}};
+        keys[3]=new INPUT{type=1,data=new UNION{key=new KEY{vk=0x11,flags=KEYEVENTF_KEYUP}}};
+        return SendInput(4,keys,Marshal.SizeOf(typeof(INPUT)))==4;
+    }
+    public static bool IsPasswordFocus(){IntPtr fg=GetForegroundWindow();return fg!=IntPtr.Zero&&NativePassword(GetWindowThreadProcessId(fg,IntPtr.Zero));}
     public void SetEnabled(bool on) {
         if (on && hook == IntPtr.Zero) {
             hook = SetWindowsHookEx(WH_KEYBOARD_LL,callback,GetModuleHandle(null),0);
@@ -589,6 +751,7 @@ internal sealed class BinaryInputPanel : UserControl {
         status.ForeColor = enabled ? Theme.Accent : Theme.Muted;
         toggle.Text = enabled ? "Выключить режим" : "Включить режим";
         Theme.StyleButton(toggle,!enabled);
+        if(ModeChanged!=null)ModeChanged(this,EventArgs.Empty);
         if (!enabled && hook != IntPtr.Zero && !suppressed.Any(x => x)) {
             UnhookWindowsHookEx(hook); hook = IntPtr.Zero;
         }
