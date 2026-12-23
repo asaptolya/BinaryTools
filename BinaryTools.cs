@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
 
-[assembly:System.Reflection.AssemblyVersion("2.3.1.0")]
-[assembly:System.Reflection.AssemblyFileVersion("2.3.1.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.2.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.3.2.0")]
 static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -138,7 +138,7 @@ try {
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int one=1;DwmSetWindowAttribute(Handle,20,ref one,4);}catch{}}
     public Reader() {
-        Text="Binary Tools 2.3.1";
+        Text="Binary Tools 2.3.2";
         ClientSize=new Size(754,688); MinimumSize=new Size(770,727);
         StartPosition=FormStartPosition.CenterScreen; BackColor=Theme.Background; ForeColor=Theme.Text; Font=Theme.Font(10);
         var title=Theme.Label("Binary Tools",24,13,300,42,24,true);
@@ -419,6 +419,7 @@ sealed class DarkList:Control {
         scroll.ValueChanged+=(s,e)=>{top=scroll.Value;Invalidate();};Controls.Add(scroll);
         top=Math.Max(0,Math.Min(selected,Math.Max(0,items.Count-VisibleRows)));RefreshScroll();
     }
+    public void ResetSelected(int current){MoveSelection(Math.Max(0,current));}
     int VisibleRows{get{return Math.Max(1,(Height-8)/Row);}}
     void RefreshScroll(){scroll.UpdateRange(top,Math.Max(0,items.Count-VisibleRows),VisibleRows);}
     void MoveSelection(int i){selected=Math.Max(0,Math.Min(items.Count-1,i));if(selected<top)top=selected;if(selected>=top+VisibleRows)top=selected-VisibleRows+1;RefreshScroll();Invalidate();}
@@ -436,7 +437,7 @@ sealed class DarkList:Control {
     protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Up)MoveSelection(selected-1);else if(e.KeyCode==Keys.Down)MoveSelection(selected+1);else if(e.KeyCode==Keys.PageUp)MoveSelection(selected-VisibleRows);else if(e.KeyCode==Keys.PageDown)MoveSelection(selected+VisibleRows);else if(e.KeyCode==Keys.Enter)select(selected);else if(e.KeyCode==Keys.Escape)close();else{base.OnKeyDown(e);return;}e.Handled=true;e.SuppressKeyPress=true;}
 }
 sealed class DarkCombo:Control {
-    public readonly System.Collections.Generic.List<object> Items=new System.Collections.Generic.List<object>();int selected=-1;bool hover;ToolStripDropDown popup;public event EventHandler SelectedIndexChanged;
+    public readonly System.Collections.Generic.List<object> Items=new System.Collections.Generic.List<object>();int selected=-1;bool hover;ToolStripDropDown popup;DarkList dropList;public event EventHandler SelectedIndexChanged;
     public DarkCombo(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true);BackColor=Theme.Field;ForeColor=Theme.Text;Font=Theme.Font(10);TabStop=true;Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.ComboBox;}
     public int SelectedIndex{get{return selected;}set{if(value< -1||value>=Items.Count||selected==value)return;selected=value;Invalidate();if(SelectedIndexChanged!=null)SelectedIndexChanged(this,EventArgs.Empty);}}
     public object SelectedItem{get{return selected>=0&&selected<Items.Count?Items[selected]:null;}}
@@ -446,12 +447,25 @@ sealed class DarkCombo:Control {
     protected override void OnClick(EventArgs e){base.OnClick(e);Focus();Open();}
     protected override bool IsInputKey(Keys key){return key==Keys.Up||key==Keys.Down||key==Keys.Enter||key==Keys.Space||base.IsInputKey(key);}
     protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Down&&selected+1<Items.Count)SelectedIndex=selected+1;else if(e.KeyCode==Keys.Up&&selected>0)SelectedIndex=selected-1;else if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space)Open();else{base.OnKeyDown(e);return;}e.Handled=true;e.SuppressKeyPress=true;}
-    void Open(){if(Items.Count==0)return;if(popup!=null){popup.Close();return;}var menu=new ToolStripDropDown{AutoSize=false,Padding=new Padding(0),Margin=new Padding(0),BackColor=Theme.Field,DropShadowEnabled=true};popup=menu;
-        var list=new DarkList(Items,selected,Width,i=>{SelectedIndex=i;menu.Close();Focus();},()=>{menu.Close();Focus();});
-        var host=new ToolStripControlHost(list){AutoSize=false,Size=list.Size,Margin=new Padding(0),Padding=new Padding(0)};menu.Items.Add(host);menu.Size=list.Size;menu.Closed+=(s,e)=>{popup=null;menu.Dispose();Invalidate();};
-        menu.Show(this,new Point(0,Height+3));list.Focus();Invalidate();
+    void Open(){
+        if(Items.Count==0||IsDisposed)return;
+        if(popup!=null&&!popup.IsDisposed&&popup.Visible){popup.Close();return;}
+        if(popup==null||popup.IsDisposed){
+            var menu=new ToolStripDropDown{AutoSize=false,Padding=new Padding(0),Margin=new Padding(0),BackColor=Theme.Field,DropShadowEnabled=true};popup=menu;
+            dropList=new DarkList(Items,selected,Width,i=>{SelectedIndex=i;if(!menu.IsDisposed&&menu.Visible)menu.Close();},()=>{if(!menu.IsDisposed&&menu.Visible)menu.Close();});
+            var host=new ToolStripControlHost(dropList){AutoSize=false,Size=dropList.Size,Margin=new Padding(0),Padding=new Padding(0)};menu.Items.Add(host);menu.Size=dropList.Size;
+            menu.Closed+=(s,e)=>{if(!IsDisposed)Invalidate();};
+        }
+        dropList.ResetSelected(selected);
+        popup.Show(this,new Point(0,Height+3));
+        if(popup!=null&&!popup.IsDisposed&&popup.Visible&&!dropList.IsDisposed)dropList.Focus();
+        Invalidate();
     }
-    protected override void Dispose(bool disposing){if(disposing&&popup!=null){popup.Close();popup=null;}base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){
+        if(disposing&&popup!=null){var old=popup;popup=null;if(!old.IsDisposed){if(old.Visible)old.Close();old.Dispose();}}
+        base.Dispose(disposing);
+    }
+
 }
 sealed class InnerEdit:TextBox {
     public Action<int> ScrollWheel; protected override void WndProc(ref Message m){if(m.Msg==0x20A&&ScrollWheel!=null){ScrollWheel(unchecked((short)(m.WParam.ToInt64()>>16)));return;}base.WndProc(ref m);}
