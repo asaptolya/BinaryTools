@@ -1,4 +1,4 @@
-# Binary Tools 3.0
+# Binary Tools 3.1
 
 ![Binary Tools logo](icon-preview.png)
 
@@ -11,6 +11,10 @@
 [**Скачать BinaryTools.exe**](bin/BinaryTools.exe)
 
 Windows 10/11 (64-bit). Установка, интернет и права администратора не нужны. Для распознавания текста с экрана требуется встроенный языковой пакет Windows OCR. При запуске непрерывное кодирование выключено.
+
+## Язык интерфейса
+
+При первом запуске интерфейс на английском. Чтобы включить русский, открой **Settings → Language → Русский → Сохранить**. Выбор применяется к виджету и меню трея без перезапуска и сохраняется для следующих запусков. Чтобы вернуться к английскому: **Настройки → Язык → English → Save**. Язык интерфейса не меняет систему счисления, раскладку клавиатуры, горячие клавиши или текст в полях.
 
 ## Основные возможности
 
@@ -92,8 +96,8 @@ Windows 10/11 (64-bit). Установка, интернет и права ад�
 .\build.ps1
 ```
 
-Скрипт использует компилятор C# из Windows .NET Framework, встраивает иконку и выполняет тесты кодирования, OCR и интерфейса. Дополнительные интерактивные тесты: `--selection-smoke` и `--radial-smoke` — временно открывают собственное тестовое окно и используют ввод; запускай их только когда готов не трогать клавиатуру или мышь.
+Скрипт использует компилятор C# из Windows .NET Framework, встраивает иконку и выполняет тесты кодирования, OCR, интерфейса и сохранения выбранного языка. Дополнительные интерактивные тесты: `--selection-smoke` и `--radial-smoke` — временно открывают собственное тестовое окно и используют ввод; запускай их только когда готов не трогать клавиатуру или мышь.
 
 ## English summary
 
-Binary Tools is a local Windows widget for text-to-numeric-byte encoding in bases 2–64, OCR decoding, automatic radix detection, selected-text replacement, a five-segment radial selector, customizable shortcuts, live opacity and scaling, and system tray controls. It never requires an online service.
+Binary Tools is a local Windows widget for text-to-numeric-byte encoding in bases 2–64, OCR decoding, automatic radix detection, selected-text replacement, a five-segment radial selector, customizable shortcuts, live opacity and scaling, and system tray controls. It never requires an online service. The interface defaults to English. Open **Settings → Language** to switch to Russian; save to apply without restarting.
